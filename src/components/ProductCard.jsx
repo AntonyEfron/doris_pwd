@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import ProductArt from './ProductArt'
-import { HeartIcon } from './Icons'
+import { HeartIcon, StarIcon } from './Icons'
 import { useStore } from '../context/StoreContext'
 import { money } from '../data'
 
@@ -19,11 +19,17 @@ export default function ProductCard({ product }) {
           aria-label={liked ? 'Remove from wishlist' : 'Add to wishlist'}
           onClick={() => toggleWish(product.id)}
         >
-          <HeartIcon filled={liked} width={18} height={18} />
+          <HeartIcon filled={liked} width={17} height={17} />
         </button>
       </div>
-      <Link to={`/product/${product.id}`} className="card-title">{product.name}</Link>
-      <span className="card-price">{money(product.price)}</span>
+      <div className="card-body">
+        <div className="card-meta">
+          <span>{product.category}</span>
+          <span className="card-rating"><StarIcon width={12} height={12} /> {product.rating}</span>
+        </div>
+        <Link to={`/product/${product.id}`} className="card-title">{product.name}</Link>
+        <span className="card-price">{money(product.price)}</span>
+      </div>
     </article>
   )
 }
