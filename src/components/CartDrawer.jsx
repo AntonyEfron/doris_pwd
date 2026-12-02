@@ -1,0 +1,53 @@
+import { useNavigate } from 'react-router-dom'
+import { useStore } from '../context/StoreContext'
+import ProductArt from './ProductArt'
+import { CloseIcon } from './Icons'
+import { money } from '../data'
+
+export default function CartDrawer() {
+  const { cartOpen, setCartOpen, lines, subtotal, updateQty, removeLine } = useStore()
+  const nav = useNavigate()
+  return (
+    <>
+      <div className={`scrim ${cartOpen ? 'show' : ''}`} onClick={() => setCartOpen(false)} />
+      <aside className={`drawer ${cartOpen ? 'open' : ''}`} aria-hidden={!cartOpen} aria-label="Shopping bag">
+        <div className="drawer-head">
+          <h2>Your Bag</h2>
+          <button className="icon-btn" aria-label="Close" onClick={() => setCartOpen(false)}><CloseIcon /></button>
+        </div>
+        {lines.length === 0 ? (
+          <p className="muted pad">Your bag is empty.</p>
+        ) : (
+          <ul className="lines">
+            {lines.map((l) => (
+              <li key={l.id + l.size}>
+                <div className="thumb"><ProductArt product={l.product} /></div>
+                <div className="line-info">
+                  <strong>{l.product.name}</strong>
+                  <span className="muted">Size {l.size}</span>
+                  <div className="qty">
+                    <button aria-label="Decrease" onClick={() => updateQty(l.id, l.size, l.qty - 1)}>−</button>
+                    <span>{l.qty}</span>
+                    <button aria-label="Increase" onClick={() => updateQty(l.id, l.size, l.qty + 1)}>+</button>
+                    <button className="link" onClick={() => removeLine(l.id, l.size)}>Remove</button>
+                  </div>
+                </div>
+                <span>{money(l.product.price * l.qty)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="drawer-foot">
+          <div className="row"><span>Subtotal</span><strong>{money(subtotal)}</strong></div>
+          <button
+            className="btn"
+            disabled={!lines.length}
+            onClick={() => { setCartOpen(false); nav('/checkout') }}
+          >
+            Checkout
+          </button>
+        </div>
+      </aside>
+    </>
+  )
+}
