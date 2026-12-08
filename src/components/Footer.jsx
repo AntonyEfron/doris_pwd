@@ -1,6 +1,10 @@
 import { Link } from 'react-router-dom'
+import { useStore } from '../context/StoreContext'
 
 export default function Footer() {
+  const { categoryNames, audience } = useStore()
+  const shopCats = categoryNames.filter((c) => c !== 'All').slice(0, 4)
+
   return (
     <footer className="footer">
       <div className="footer-inner">
@@ -8,20 +12,21 @@ export default function Footer() {
           <Link to="/" className="brand" aria-label="Doris home">
             <img src="/logo.png" alt="Doris" />
           </Link>
-          <p className="muted">Timeless suits, fluid dresses, and quiet-luxury tailoring.</p>
+          <p className="muted">Timeless suits, fluid dresses, and quiet-luxury tailoring for men and women.</p>
         </div>
         <div className="footer-cols">
           <div>
-            <h4>Shop</h4>
-            <Link to="/shop?cat=New In">New In</Link>
-            <Link to="/shop?cat=Suits">Suits</Link>
-            <Link to="/shop?cat=Dresses">Dresses</Link>
-            <Link to="/shop?cat=Blazers">Blazers</Link>
+            <h4>Shop ({audience === 'men' ? 'Men' : 'Women'})</h4>
+            {shopCats.map((c) => (
+              <Link key={c} to={`/shop?cat=${encodeURIComponent(c)}`}>{c}</Link>
+            ))}
+            <Link to="/shop">Browse All</Link>
           </div>
           <div>
             <h4>Help</h4>
             <Link to="/wishlist">Saved Items</Link>
             <Link to="/checkout">Checkout</Link>
+            <Link to="/admin">Admin</Link>
             <a href="#shipping">Shipping &amp; Returns</a>
           </div>
         </div>

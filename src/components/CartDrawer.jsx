@@ -2,10 +2,9 @@ import { useNavigate } from 'react-router-dom'
 import { useStore } from '../context/StoreContext'
 import ProductArt from './ProductArt'
 import { CloseIcon } from './Icons'
-import { money } from '../data'
 
 export default function CartDrawer() {
-  const { cartOpen, setCartOpen, lines, subtotal, updateQty, removeLine } = useStore()
+  const { cartOpen, setCartOpen, lines, subtotal, updateQty, removeLine, money } = useStore()
   const nav = useNavigate()
   return (
     <>
@@ -20,19 +19,19 @@ export default function CartDrawer() {
         ) : (
           <ul className="lines">
             {lines.map((l) => (
-              <li key={l.id + l.size}>
+              <li key={`${l.id}-${l.size}-${l.variantId || ''}`}>
                 <div className="thumb"><ProductArt product={l.product} /></div>
                 <div className="line-info">
                   <strong>{l.product.name}</strong>
-                  <span className="muted">Size {l.size}</span>
+                  <span className="muted">{l.size}</span>
                   <div className="qty">
-                    <button aria-label="Decrease" onClick={() => updateQty(l.id, l.size, l.qty - 1)}>−</button>
+                    <button aria-label="Decrease" onClick={() => updateQty(l.id, l.size, l.qty - 1, l.variantId)}>−</button>
                     <span>{l.qty}</span>
-                    <button aria-label="Increase" onClick={() => updateQty(l.id, l.size, l.qty + 1)}>+</button>
-                    <button className="link" onClick={() => removeLine(l.id, l.size)}>Remove</button>
+                    <button aria-label="Increase" onClick={() => updateQty(l.id, l.size, l.qty + 1, l.variantId)}>+</button>
+                    <button className="link" onClick={() => removeLine(l.id, l.size, l.variantId)}>Remove</button>
                   </div>
                 </div>
-                <span>{money(l.product.price * l.qty)}</span>
+                <span>{money(l.unitPrice * l.qty, l.product.currency)}</span>
               </li>
             ))}
           </ul>

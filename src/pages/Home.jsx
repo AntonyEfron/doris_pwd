@@ -1,35 +1,80 @@
 import { Link } from 'react-router-dom'
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import ProductCard from '../components/ProductCard'
 import ProductArt from '../components/ProductArt'
 import { ArrowUpRight } from '../components/Icons'
-import { CATEGORIES, PRODUCTS, getProduct } from '../data'
-
-const CATEGORY_CARDS = [
-  { cat: 'Suits', title: 'Suit Collection', productId: 'noir-tailored-suit' },
-  { cat: 'Dresses', title: 'Evening Dresses', productId: 'asymmetric-dress' },
-  { cat: 'Blazers', title: 'Tailored Blazers', productId: 'printed-white-blazer' },
-  { cat: 'Accessories', title: 'Quiet Accessories', productId: 'pearl-drop-earrings' },
-]
-
-const COLLECTION_CARDS = [
-  { cat: 'Suits', label: 'The Suit Edit', productId: 'classic-white-suit', featured: true },
-  { cat: 'Dresses', label: 'Evening Dresses', productId: 'sky-slip-dress' },
-  { cat: 'Blazers', label: 'Layering Blazers', productId: 'ivory-wrap-blazer' },
-  { cat: 'Suits', label: 'Summer Linen Series', productId: 'sand-linen-suit' },
-  { cat: 'Accessories', label: 'Pearl & Gold', productId: 'pearl-drop-earrings' },
-]
-
-const PROOF_IDS = ['printed-white-blazer', 'asymmetric-dress', 'ivory-wrap-blazer', 'sky-slip-dress']
+import { useStore } from '../context/StoreContext'
 
 export default function Home() {
+  const { audience, products, categories, categoryNames, catalogLive } = useStore()
   const [tab, setTab] = useState('All')
-  const list = PRODUCTS.filter((p) => tab === 'All' || p.tags.includes(tab) || p.category === tab).slice(0, 6)
-  const hero = getProduct('classic-white-suit')
-  const stripLeft = getProduct('ivory-wrap-blazer')
-  const stripMid = getProduct('sand-linen-suit')
-  const promoLeft = getProduct('noir-tailored-suit')
-  const promoRight = getProduct('printed-white-blazer')
+
+  useEffect(() => {
+    setTab('All')
+  }, [audience])
+
+  const list = useMemo(
+    () =>
+      products
+        .filter(
+          (p) =>
+            tab === 'All' ||
+            p.category === tab ||
+            p.tags.includes(tab) ||
+            p.tags.includes(tab.toLowerCase())
+        )
+        .slice(0, 6),
+    [products, tab]
+  )
+
+  const featuredProducts = useMemo(() => {
+    const feat = products.filter((p) => p.isFeatured)
+    return feat.length ? feat : products
+  }, [products])
+
+  const hero = featuredProducts[0] || products[0]
+  const stripLeft = featuredProducts[1] || products[1] || hero
+  const stripMid = featuredProducts[2] || products[2] || hero
+  const promoLeft = products[3] || stripLeft || hero
+  const promoRight = products[4] || stripMid || hero
+  const proofItems = products.slice(0, 4)
+
+  const categoryCards = useMemo(() => {
+    if (catalogLive && categories.length > 0) {
+      return categories.slice(0, 4).map((cat) => {
+        const matching = products.filter(
+          (p) => p.categoryId === cat._id || p.category === cat.name
+        )
+        const sample = matching[0] || products[0]
+        return {
+          cat: cat.name,
+          title: cat.name,
+          product: sample,
+          image: cat.image || sample?.image,
+          count: matching.length,
+        }
+      })
+    }
+    const defaults = categoryNames.filter((c) => c !== 'All' && c !== 'New In').slice(0, 4)
+    return defaults.map((name) => {
+      const matching = products.filter((p) => p.category === name)
+      return {
+        cat: name,
+        title: name,
+        product: matching[0] || products[0],
+        count: matching.length,
+      }
+    })
+  }, [catalogLive, categories, categoryNames, products])
+
+  const collectionCards = useMemo(() => {
+    return categoryCards.slice(0, 5).map((card, idx) => ({
+      cat: card.cat,
+      label: card.title,
+      product: products[idx] || card.product,
+      featured: idx === 0,
+    }))
+  }, [categoryCards, products])
 
   return (
     <>
@@ -37,10 +82,22 @@ export default function Home() {
         <div className="hero">
           <div className="hero-copy">
             <div>
-              <h1>Unleash Your Style.<br />The New Doris Edit.</h1>
-              <p>Discover timeless suits and fluid dresses crafted with effortless silhouettes for everyday polish.</p>
+              <h1>
+                {audience === 'men' ? (
+                  <>Sharp Tailoring.<br />The Men&apos;s Doris Edit.</>
+                ) : (
+                  <>Unleash Your Style.<br />The Women&apos;s Doris Edit.</>
+                )}
+              </h1>
+              <p>
+                {audience === 'men'
+                  ? 'Structured suits, breathable linen blazers, and crisp everyday essentials cut for modern polish.'
+                  : 'Discover timeless suits and fluid dresses crafted with effortless silhouettes for everyday polish.'}
+              </p>
               <Link to="/shop" className="cta-pair">
-                <span className="btn">Shop Now</span>
+                <span className="btn">
+                  {audience === 'men' ? 'Shop Men' : 'Shop Women'}
+                </span>
                 <span className="cta-circle" aria-hidden="true"><ArrowUpRight width={18} height={18} /></span>
               </Link>
             </div>
@@ -48,13 +105,16 @@ export default function Home() {
             <div className="hero-proof">
               <div>
                 <strong>12,000+</strong>
-                <p>Real reviews from happy clients wearing our tailored suits and evening pieces.</p>
+                <p>
+                  {audience === 'men'
+                    ? 'Reviews from clients wearing our structured suits and tailored blazers.'
+                    : 'Real reviews from happy clients wearing our tailored suits and evening pieces.'}
+                </p>
               </div>
               <div className="avatars" aria-hidden="true">
-                {PROOF_IDS.map((id) => {
-                  const p = getProduct(id)
-                  return p ? <img key={id} src={p.image} alt="" /> : null
-                })}
+                {proofItems.map((p) =>
+                  p?.image ? <img key={p.id} src={p.image} alt="" /> : null
+                )}
               </div>
             </div>
           </div>
@@ -65,50 +125,62 @@ export default function Home() {
         </div>
 
         <div className="hero-strip">
-          <Link to={`/product/${stripLeft.id}`} className="strip-photo">
-            <ProductArt product={stripLeft} />
-          </Link>
-          <Link to={`/product/${stripMid.id}`} className="strip-photo">
-            <ProductArt product={stripMid} />
-          </Link>
+          {stripLeft && (
+            <Link to={`/product/${stripLeft.id}`} className="strip-photo">
+              <ProductArt product={stripLeft} />
+            </Link>
+          )}
+          {stripMid && (
+            <Link to={`/product/${stripMid.id}`} className="strip-photo">
+              <ProductArt product={stripMid} />
+            </Link>
+          )}
           <div className="strip-cta">
-            <h3>Models wearing<br />full outfits</h3>
+            <h3>
+              {audience === 'men' ? (
+                <>Tailored looks<br />for every occasion</>
+              ) : (
+                <>Models wearing<br />full outfits</>
+              )}
+            </h3>
             <Link to="/shop" className="btn btn-sm">Explore more</Link>
           </div>
         </div>
       </section>
 
-      <section className="section">
-        <div className="section-head">
-          <h2>Our Category List</h2>
-          <Link to="/shop" className="link">Browse all</Link>
-        </div>
-        <div className="cat-grid">
-          {CATEGORY_CARDS.map(({ cat, title, productId }) => {
-            const p = getProduct(productId)
-            const count = PRODUCTS.filter((item) => item.category === cat).length
-            return (
+      {categoryCards.length > 0 && (
+        <section className="section">
+          <div className="section-head">
+            <h2>{audience === 'men' ? "Men's Categories" : "Women's Categories"}</h2>
+            <Link to="/shop" className="link">Browse all</Link>
+          </div>
+          <div className="cat-grid">
+            {categoryCards.map(({ cat, title, product, image, count }) => (
               <Link key={cat} to={`/shop?cat=${encodeURIComponent(cat)}`} className="cat-card">
-                <ProductArt product={p} />
+                {image ? (
+                  <img src={image} alt={title} loading="lazy" />
+                ) : (
+                  <ProductArt product={product} />
+                )}
                 <div className="cat-overlay">
                   <strong>{title}</strong>
                   <span>{count} {count === 1 ? 'item' : 'items'}</span>
                 </div>
               </Link>
-            )
-          })}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="section">
         <div className="section-head centered">
           <div>
-            <h2>Our Products</h2>
+            <h2>{audience === 'men' ? "Men's Collection" : "Women's Collection"}</h2>
             <p className="muted">Recently added pieces from the new edit</p>
           </div>
         </div>
         <div className="chips centered" role="tablist">
-          {CATEGORIES.map((c) => (
+          {categoryNames.map((c) => (
             <button key={c} role="tab" aria-selected={tab === c} className={`chip ${tab === c ? 'active' : ''}`} onClick={() => setTab(c)}>
               {c}
             </button>
@@ -116,7 +188,11 @@ export default function Home() {
         </div>
         <div className="grid">
           {list.map((p) => <ProductCard key={p.id} product={p} />)}
-          {list.length === 0 && <p className="muted">Nothing here yet.</p>}
+          {list.length === 0 && (
+            <p className="muted">
+              No {audience === 'men' ? "men's" : "women's"} pieces added in this category yet.
+            </p>
+          )}
         </div>
       </section>
 
@@ -125,8 +201,12 @@ export default function Home() {
         <div className="promo-copy">
           <span className="eyebrow">Season offer</span>
           <h2>Get 50% Off</h2>
-          <p>On selected tailored pieces from the winter edit.</p>
-          <Link to="/shop?cat=Blazers" className="cta-pair">
+          <p>
+            {audience === 'men'
+              ? 'On selected tailored suits and blazers from the men’s edit.'
+              : 'On selected tailored pieces from the winter edit.'}
+          </p>
+          <Link to="/shop" className="cta-pair">
             <span className="btn">Shop Now</span>
             <span className="cta-circle" aria-hidden="true"><ArrowUpRight width={18} height={18} /></span>
           </Link>
@@ -134,32 +214,31 @@ export default function Home() {
         <div className="promo-media right"><ProductArt product={promoRight} /></div>
       </section>
 
-      <section className="section">
-        <div className="section-head centered">
-          <div>
-            <h2>Our Featured Collections</h2>
-            <p className="muted">Curated silhouettes across tailoring, dresses, and accessories</p>
+      {collectionCards.length > 0 && (
+        <section className="section">
+          <div className="section-head centered">
+            <div>
+              <h2>Featured {audience === 'men' ? "Men's" : "Women's"} Edits</h2>
+              <p className="muted">Curated silhouettes across tailoring, dresses, and essentials</p>
+            </div>
           </div>
-        </div>
-        <div className="collections">
-          {COLLECTION_CARDS.map(({ cat, label, productId, featured }) => {
-            const p = getProduct(productId)
-            return (
+          <div className="collections">
+            {collectionCards.map(({ cat, label, product, featured }) => (
               <Link
                 key={label}
                 to={`/shop?cat=${encodeURIComponent(cat)}`}
                 className={`collection ${featured ? 'featured' : ''}`}
               >
-                <ProductArt product={p} />
+                <ProductArt product={product} />
                 <div className="collection-bar">
                   <span className="collection-pill">{label}</span>
                   <span className="collection-arrow" aria-hidden="true"><ArrowUpRight width={16} height={16} /></span>
                 </div>
               </Link>
-            )
-          })}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      )}
     </>
   )
 }

@@ -1,10 +1,9 @@
 import { Link } from 'react-router-dom'
 import ProductCard from '../components/ProductCard'
 import { useStore } from '../context/StoreContext'
-import { getProduct } from '../data'
 
 export default function Wishlist() {
-  const { wishlist } = useStore()
+  const { wishlist, getProduct } = useStore()
   const items = wishlist.map(getProduct).filter(Boolean)
   return (
     <section className="section">

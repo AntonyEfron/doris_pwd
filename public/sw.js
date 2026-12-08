@@ -1,4 +1,4 @@
-const CACHE = 'doris-v1'
+const CACHE = 'doris-v4'
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/logo.png', '/icons/icon-192.png']
 
 self.addEventListener('install', (e) => {
@@ -17,6 +17,11 @@ self.addEventListener('fetch', (e) => {
   const req = e.request
   if (req.method !== 'GET') return
   const url = new URL(req.url)
+
+  // Never cache API calls or admin routes
+  if (url.pathname.startsWith('/api') || url.pathname.startsWith('/admin')) {
+    return
+  }
 
   // SPA navigation: network first, fall back to cached shell when offline
   if (req.mode === 'navigate') {

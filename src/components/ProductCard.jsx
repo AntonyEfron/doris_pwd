@@ -2,11 +2,10 @@ import { Link } from 'react-router-dom'
 import ProductArt from './ProductArt'
 import { HeartIcon, StarIcon } from './Icons'
 import { useStore } from '../context/StoreContext'
-import { money } from '../data'
 
 export default function ProductCard({ product }) {
-  const { wishlist, toggleWish } = useStore()
-  const liked = wishlist.includes(product.id)
+  const { wishlist, toggleWish, money } = useStore()
+  const liked = wishlist.includes(product.id) || wishlist.includes(product._id)
   return (
     <article className="card">
       <div className="card-media">
@@ -25,10 +24,10 @@ export default function ProductCard({ product }) {
       <div className="card-body">
         <div className="card-meta">
           <span>{product.category}</span>
-          <span className="card-rating"><StarIcon width={12} height={12} /> {product.rating}</span>
+          <span className="card-rating"><StarIcon width={12} height={12} /> {product.rating || 0}</span>
         </div>
         <Link to={`/product/${product.id}`} className="card-title">{product.name}</Link>
-        <span className="card-price">{money(product.price)}</span>
+        <span className="card-price">{money(product.price, product.currency)}</span>
       </div>
     </article>
   )

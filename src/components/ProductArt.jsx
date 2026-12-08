@@ -39,8 +39,9 @@ function Shape({ shape, fg, line }) {
 }
 
 export default function ProductArt({ product, className = '' }) {
+  if (!product) return null
   if (product.image) return <img className={className} src={product.image} alt={product.name} loading="lazy" />
-  const [a, b] = product.tone
+  const [a, b] = product.tone || ['#e9e3da', '#cfc6ba']
   const dark = light(a)
   const fg = dark ? '#d8d2ca' : '#fbf9f5'
   const line = dark ? '#8f877d' : '#b5ab9d'

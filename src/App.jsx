@@ -1,5 +1,5 @@
+import { lazy, Suspense, useEffect } from 'react'
 import { Routes, Route, useLocation } from 'react-router-dom'
-import { useEffect } from 'react'
 import Header from './components/Header'
 import Footer from './components/Footer'
 import BottomNav from './components/BottomNav'
@@ -11,6 +11,8 @@ import Wishlist from './pages/Wishlist'
 import Checkout from './pages/Checkout'
 import { useStore } from './context/StoreContext'
 
+const AdminRoutes = lazy(() => import('./admin/AdminRoutes'))
+
 function ScrollTop() {
   const { pathname } = useLocation()
   useEffect(() => {
@@ -19,11 +21,10 @@ function ScrollTop() {
   return null
 }
 
-export default function App() {
+function StorefrontShell() {
   const { toast } = useStore()
   return (
     <>
-      <ScrollTop />
       <Header />
       <main className="page">
         <Routes>
@@ -39,6 +40,25 @@ export default function App() {
       <BottomNav />
       <CartDrawer />
       <div className={`toast ${toast ? 'show' : ''}`} role="status">{toast}</div>
+    </>
+  )
+}
+
+export default function App() {
+  return (
+    <>
+      <ScrollTop />
+      <Routes>
+        <Route
+          path="/admin/*"
+          element={
+            <Suspense fallback={<div className="pad muted">Loading admin...</div>}>
+              <AdminRoutes />
+            </Suspense>
+          }
+        />
+        <Route path="*" element={<StorefrontShell />} />
+      </Routes>
     </>
   )
 }

@@ -1,16 +1,68 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import ProductArt from '../components/ProductArt'
 import { ArrowLeft, HeartIcon, ShareIcon, StarIcon } from '../components/Icons'
 import { useStore } from '../context/StoreContext'
-import { getProduct, money } from '../data'
+import { apiFetch } from '../api/client'
+import { normalizeProduct } from '../api/catalog'
 
 export default function Product() {
   const { id } = useParams()
-  const product = getProduct(id)
   const nav = useNavigate()
-  const { addToCart, toggleWish, wishlist, setCartOpen } = useStore()
+  const { getProduct, addToCart, toggleWish, wishlist, setCartOpen, money } = useStore()
+
+  const cachedProduct = getProduct(id)
+  const [liveProduct, setLiveProduct] = useState(null)
+  const [selectedOptions, setSelectedOptions] = useState({})
   const [size, setSize] = useState(null)
+
+  useEffect(() => {
+    let cancelled = false
+    apiFetch(`/products/${encodeURIComponent(id)}`)
+      .then((res) => {
+        if (!cancelled && res?.data?.product) {
+          setLiveProduct(normalizeProduct(res.data.product))
+        }
+      })
+      .catch(() => {
+        /* fallback to cached catalog item */
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [id])
+
+  const product = liveProduct || cachedProduct
+
+  useEffect(() => {
+    if (!product) return
+    if (product.hasVariants && product.options?.length) {
+      const defaults = {}
+      const activeVariant = product.variants?.find((v) => v.isActive !== false && v.stock > 0) || product.variants?.[0]
+      if (activeVariant?.optionValues?.length) {
+        for (const ov of activeVariant.optionValues) {
+          defaults[ov.name] = ov.value
+        }
+      } else {
+        for (const opt of product.options) {
+          if (opt.values?.length) defaults[opt.name] = opt.values[0]
+        }
+      }
+      setSelectedOptions(defaults)
+    } else {
+      setSize(product.sizes?.find((s) => !product.soldOut?.includes(s)) || null)
+    }
+  }, [product?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const matchedVariant = useMemo(() => {
+    if (!product?.hasVariants || !product.variants?.length) return null
+    return product.variants.find((v) =>
+      product.options.every((opt) => {
+        const chosen = selectedOptions[opt.name]
+        return v.optionValues?.some((ov) => ov.name === opt.name && ov.value === chosen)
+      })
+    )
+  }, [product, selectedOptions])
 
   if (!product) {
     return (
@@ -20,7 +72,24 @@ export default function Product() {
       </section>
     )
   }
-  const liked = wishlist.includes(product.id)
+
+  const liked = wishlist.includes(product.id) || wishlist.includes(product._id)
+
+  const displayPrice = matchedVariant
+    ? matchedVariant.salePrice != null && matchedVariant.salePrice < matchedVariant.price
+      ? matchedVariant.salePrice
+      : matchedVariant.price
+    : product.price
+
+  const availableStock = product.hasVariants
+    ? matchedVariant
+      ? matchedVariant.stock
+      : 0
+    : product.stock
+
+  const canAdd = product.hasVariants
+    ? Boolean(matchedVariant && matchedVariant.isActive !== false && matchedVariant.stock > 0)
+    : Boolean(size && (!product.soldOut || !product.soldOut.includes(size)))
 
   const share = async () => {
     const data = { title: `Doris — ${product.name}`, url: location.href }
@@ -31,8 +100,16 @@ export default function Product() {
   }
 
   const add = () => {
-    if (!size) return
-    addToCart(product.id, size)
+    if (!canAdd) return
+    if (product.hasVariants && matchedVariant) {
+      const label = matchedVariant.optionValues.map((ov) => `${ov.name}: ${ov.value}`).join(' / ')
+      addToCart(product.id, label, 1, {
+        variantId: matchedVariant._id,
+        unitPrice: displayPrice,
+      })
+    } else {
+      addToCart(product.id, size, 1, { unitPrice: displayPrice })
+    }
     setCartOpen(true)
   }
 
@@ -54,35 +131,65 @@ export default function Product() {
       <div className="pdp-info">
         <div className="pdp-title">
           <h1>{product.name}</h1>
-          <span className="rating"><StarIcon /> {product.rating}</span>
+          <span className="rating"><StarIcon /> {product.rating || 0}</span>
         </div>
         <p className="desc">{product.description}</p>
 
-        <div className="label">SIZE</div>
-        <div className="sizes">
-          {product.sizes.map((s) => {
-            const out = product.soldOut.includes(s)
-            return (
-              <button
-                key={s}
-                disabled={out}
-                className={`size ${size === s ? 'active' : ''}`}
-                onClick={() => setSize(s)}
-                aria-pressed={size === s}
-              >
-                {s}
-              </button>
-            )
-          })}
-        </div>
+        {product.hasVariants && product.options?.length > 0 ? (
+          product.options.map((opt) => (
+            <div key={opt.name} style={{ marginBottom: 14 }}>
+              <div className="label">{opt.name.toUpperCase()}</div>
+              <div className="sizes">
+                {opt.values.map((val) => {
+                  const active = selectedOptions[opt.name] === val
+                  return (
+                    <button
+                      key={val}
+                      className={`size ${active ? 'active' : ''}`}
+                      onClick={() => setSelectedOptions((prev) => ({ ...prev, [opt.name]: val }))}
+                      aria-pressed={active}
+                    >
+                      {val}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          ))
+        ) : (
+          <>
+            <div className="label">SIZE</div>
+            <div className="sizes">
+              {product.sizes.map((s) => {
+                const out = product.soldOut?.includes(s)
+                return (
+                  <button
+                    key={s}
+                    disabled={out}
+                    className={`size ${size === s ? 'active' : ''}`}
+                    onClick={() => setSize(s)}
+                    aria-pressed={size === s}
+                  >
+                    {s}
+                  </button>
+                )
+              })}
+            </div>
+          </>
+        )}
 
         <div className="buy">
           <div>
             <div className="label">PRICE</div>
-            <div className="price">{money(product.price)}</div>
+            <div className="price">{money(displayPrice, product.currency)}</div>
+            {product.hasVariants && (
+              <span className="muted" style={{ fontSize: 12 }}>
+                {availableStock > 0 ? `${availableStock} in stock` : 'Out of stock'}
+              </span>
+            )}
           </div>
-          <button className="btn wide" disabled={!size} onClick={add}>
-            {size ? 'Add to Cart' : 'Select a size'}
+          <button className="btn wide" disabled={!canAdd} onClick={add}>
+            {canAdd ? 'Add to Cart' : product.hasVariants ? 'Out of Stock' : 'Select a size'}
           </button>
         </div>
       </div>

@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useStore } from '../context/StoreContext'
-import { money } from '../data'
 
 // Demo checkout: no payment is processed. Connect Stripe / Razorpay here for real payments.
 export default function Checkout() {
-  const { lines, subtotal, clearCart } = useStore()
+  const { lines, subtotal, clearCart, money } = useStore()
   const [done, setDone] = useState(null)
-  const shipping = subtotal > 150 || subtotal === 0 ? 0 : 9
+  const shipping = subtotal >= 999 || subtotal === 0 ? 0 : 99
   const total = subtotal + shipping
 
   const submit = (e) => {
@@ -53,9 +52,9 @@ export default function Checkout() {
       <aside className="summary">
         <h3>Summary</h3>
         {lines.map((l) => (
-          <div className="row" key={l.id + l.size}>
+          <div className="row" key={`${l.id}-${l.size}-${l.variantId || ''}`}>
             <span>{l.product.name} · {l.size} × {l.qty}</span>
-            <span>{money(l.product.price * l.qty)}</span>
+            <span>{money(l.unitPrice * l.qty, l.product.currency)}</span>
           </div>
         ))}
         <div className="row"><span>Shipping</span><span>{shipping ? money(shipping) : 'Free'}</span></div>

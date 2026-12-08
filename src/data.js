@@ -1,12 +1,21 @@
-// Product catalogue. Replace `tone` / `shape` with real photos by adding an `image` URL per product.
+// Fallback product catalogue used when offline / before backend data is seeded.
 export const CATEGORIES = ['All', 'New In', 'Suits', 'Dresses', 'Blazers', 'Accessories']
+
+export const FALLBACK_CATEGORY_AUDIENCE = {
+  'New In': 'unisex',
+  Suits: 'unisex',
+  Dresses: 'women',
+  Blazers: 'unisex',
+  Accessories: 'unisex',
+}
 
 export const PRODUCTS = [
   {
     id: 'classic-white-suit',
     name: 'Classic White Suit',
-    price: 249,
+    price: 4999,
     category: 'Suits',
+    gender: 'women',
     tags: ['New In', 'Suits'],
     rating: 4.9,
     shape: 'suit',
@@ -20,8 +29,9 @@ export const PRODUCTS = [
   {
     id: 'printed-white-blazer',
     name: 'Printed White Blazer',
-    price: 89.99,
+    price: 2999,
     category: 'Blazers',
+    gender: 'women',
     tags: ['New In'],
     rating: 4.7,
     shape: 'blazer',
@@ -34,8 +44,9 @@ export const PRODUCTS = [
   {
     id: 'asymmetric-dress',
     name: 'Asymmetric Dress',
-    price: 225,
+    price: 3899,
     category: 'Dresses',
+    gender: 'women',
     tags: ['New In', 'Dresses'],
     rating: 4.8,
     shape: 'dress',
@@ -48,8 +59,9 @@ export const PRODUCTS = [
   {
     id: 'ivory-wrap-blazer',
     name: 'Ivory Wrap Blazer',
-    price: 139,
+    price: 3499,
     category: 'Blazers',
+    gender: 'women',
     tags: ['New In'],
     rating: 4.6,
     shape: 'blazer',
@@ -62,22 +74,24 @@ export const PRODUCTS = [
   {
     id: 'sand-linen-suit',
     name: 'Sand Linen Suit',
-    price: 279,
+    price: 5499,
     category: 'Suits',
-    tags: ['Suits'],
+    gender: 'men',
+    tags: ['New In', 'Suits'],
     rating: 4.8,
     shape: 'suit',
     tone: ['#d9c9b2', '#bfa98a'],
     image: '/images/sand-linen-suit.jpg',
-    description: 'Breathable linen tailoring in a warm sand tone, cut for movement.',
-    sizes: ['XS', 'S', 'M', 'L', 'XL'],
+    description: 'Breathable linen tailoring in a warm sand tone, cut for sharp everyday movement.',
+    sizes: ['S', 'M', 'L', 'XL'],
     soldOut: [],
   },
   {
     id: 'sky-slip-dress',
     name: 'Sky Slip Dress',
-    price: 159,
+    price: 2799,
     category: 'Dresses',
+    gender: 'women',
     tags: ['New In', 'Dresses'],
     rating: 4.5,
     shape: 'dress',
@@ -90,8 +104,9 @@ export const PRODUCTS = [
   {
     id: 'pearl-drop-earrings',
     name: 'Pearl Drop Earrings',
-    price: 49,
+    price: 1299,
     category: 'Accessories',
+    gender: 'women',
     tags: ['Accessories'],
     rating: 4.9,
     shape: 'earring',
@@ -104,18 +119,23 @@ export const PRODUCTS = [
   {
     id: 'noir-tailored-suit',
     name: 'Noir Tailored Suit',
-    price: 295,
+    price: 5999,
     category: 'Suits',
-    tags: ['Suits'],
+    gender: 'men',
+    tags: ['New In', 'Suits'],
     rating: 4.9,
     shape: 'suit',
     tone: ['#33302d', '#1f1d1b'],
     image: '/images/noir-tailored-suit.jpg',
-    description: 'A sharp, sleek black suit with a slim trouser and single-button blazer.',
-    sizes: ['XS', 'S', 'M', 'L', 'XL'],
+    description: 'A sharp, sleek black suit with a tailored trouser and structured single-button blazer.',
+    sizes: ['S', 'M', 'L', 'XL'],
     soldOut: [],
   },
 ]
 
 export const getProduct = (id) => PRODUCTS.find((p) => p.id === id)
-export const money = (n) => `$${n.toFixed(2)}`
+export const money = (n) =>
+  `₹${Number(n || 0).toLocaleString('en-IN', {
+    minimumFractionDigits: Number(n || 0) % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`
