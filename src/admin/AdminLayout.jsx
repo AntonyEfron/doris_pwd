@@ -31,6 +31,24 @@ export default function AdminLayout() {
           >
             Categories
           </NavLink>
+          <NavLink
+            to="/admin/orders"
+            className={({ isActive }) => `admin-nav-link ${isActive ? 'active' : ''}`}
+          >
+            Orders
+          </NavLink>
+          <NavLink
+            to="/admin/giveaways"
+            className={({ isActive }) => `admin-nav-link ${isActive ? 'active' : ''}`}
+          >
+            Giveaways
+          </NavLink>
+          <NavLink
+            to="/admin/coupons"
+            className={({ isActive }) => `admin-nav-link ${isActive ? 'active' : ''}`}
+          >
+            Coupons
+          </NavLink>
         </nav>
 
         <div className="admin-sidebar-foot">

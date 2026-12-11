@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom'
-import { GridIcon, HeartIcon, HomeIcon, BagIcon } from './Icons'
+import { GridIcon, HeartIcon, HomeIcon, BagIcon, UserIcon } from './Icons'
 import { useStore } from '../context/StoreContext'
 
 export default function BottomNav() {
@@ -9,6 +9,7 @@ export default function BottomNav() {
       <NavLink to="/" end><HomeIcon /><span>Home</span></NavLink>
       <NavLink to="/shop"><GridIcon /><span>Shop</span></NavLink>
       <NavLink to="/wishlist"><HeartIcon /><span>Saved</span></NavLink>
+      <NavLink to="/track"><UserIcon /><span>Track</span></NavLink>
       <button onClick={() => setCartOpen(true)}>
         <BagIcon />
         <span>Bag</span>

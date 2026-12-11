@@ -19,16 +19,23 @@ export default function CartDrawer() {
         ) : (
           <ul className="lines">
             {lines.map((l) => (
-              <li key={`${l.id}-${l.size}-${l.variantId || ''}`}>
+              <li key={l.itemId || `${l.id}-${l.size}-${l.variantId || ''}`}>
                 <div className="thumb"><ProductArt product={l.product} /></div>
                 <div className="line-info">
                   <strong>{l.product.name}</strong>
                   <span className="muted">{l.size}</span>
+                  {l.outOfStock && (
+                    <span className="stock-warn">
+                      {l.availableStock > 0
+                        ? `Only ${l.availableStock} left in stock`
+                        : 'Currently out of stock'}
+                    </span>
+                  )}
                   <div className="qty">
-                    <button aria-label="Decrease" onClick={() => updateQty(l.id, l.size, l.qty - 1, l.variantId)}>−</button>
+                    <button aria-label="Decrease" onClick={() => updateQty(l.id, l.size, l.qty - 1, l.variantId, l.itemId)}>−</button>
                     <span>{l.qty}</span>
-                    <button aria-label="Increase" onClick={() => updateQty(l.id, l.size, l.qty + 1, l.variantId)}>+</button>
-                    <button className="link" onClick={() => removeLine(l.id, l.size, l.variantId)}>Remove</button>
+                    <button aria-label="Increase" onClick={() => updateQty(l.id, l.size, l.qty + 1, l.variantId, l.itemId)}>+</button>
+                    <button className="link" onClick={() => removeLine(l.id, l.size, l.variantId, l.itemId)}>Remove</button>
                   </div>
                 </div>
                 <span>{money(l.unitPrice * l.qty, l.product.currency)}</span>

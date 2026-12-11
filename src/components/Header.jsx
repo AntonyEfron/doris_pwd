@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { BagIcon, HeartIcon, MenuIcon, SearchIcon } from './Icons'
+import { BagIcon, HeartIcon, MenuIcon, SearchIcon, UserIcon } from './Icons'
 import { useStore } from '../context/StoreContext'
 
 export default function Header() {
@@ -43,26 +43,34 @@ export default function Header() {
             <Link to="/shop" className="icon-btn mobile-menu" aria-label="Browse shop">
               <MenuIcon width={20} height={20} />
             </Link>
-            <Link to="/" className="brand" aria-label="Doris home">
-              <img src="/logo.png" alt="Doris" />
-            </Link>
+            <nav className="nav-links" aria-label="Primary">
+              <NavLink to="/" end>Home</NavLink>
+              <NavLink to="/shop">Shop</NavLink>
+              {quickNavCats.map((c) => (
+                <Link
+                  key={c}
+                  to={`/shop?cat=${encodeURIComponent(c)}`}
+                  className={activeCat === c ? 'active' : ''}
+                >
+                  {c}
+                </Link>
+              ))}
+            </nav>
           </div>
 
-          <nav className="nav-links" aria-label="Primary">
-            <NavLink to="/" end>Home</NavLink>
-            <NavLink to="/shop">Shop</NavLink>
-            {quickNavCats.map((c) => (
-              <Link
-                key={c}
-                to={`/shop?cat=${encodeURIComponent(c)}`}
-                className={activeCat === c ? 'active' : ''}
-              >
-                {c}
-              </Link>
-            ))}
-          </nav>
+          <Link to="/" className="brand" aria-label="Doris home">
+            <img src="/logo.png" alt="Doris" />
+          </Link>
 
           <div className="header-actions">
+            <Link
+              to="/track"
+              className="icon-btn"
+              aria-label="Track order"
+              title="Track Order & Coupons"
+            >
+              <UserIcon width={20} height={20} />
+            </Link>
             <Link to="/wishlist" className="icon-btn" aria-label="Wishlist">
               <HeartIcon width={20} height={20} />
               {wishlist.length > 0 && <span className="badge">{wishlist.length}</span>}
@@ -71,39 +79,6 @@ export default function Header() {
               <BagIcon width={20} height={20} />
               {count > 0 && <span className="badge">{count}</span>}
             </button>
-          </div>
-        </div>
-
-        <div className="header-sub">
-          <form className="search" onSubmit={submit} role="search">
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={
-                audience === 'men'
-                  ? "Search men's suits, shirts, blazers..."
-                  : "Search women's dresses, suits, blazers..."
-              }
-              aria-label="Search"
-            />
-            <button type="submit" aria-label="Submit search" className="search-btn">
-              <SearchIcon width={17} height={17} />
-            </button>
-          </form>
-
-          <div className="header-pills" aria-label="Quick categories">
-            {categoryNames.map((c) => {
-              const to = c === 'All' ? '/shop' : `/shop?cat=${encodeURIComponent(c)}`
-              return (
-                <Link
-                  key={c}
-                  to={to}
-                  className={`nav-pill ${activeCat === c ? 'active' : ''}`}
-                >
-                  {c}
-                </Link>
-              )
-            })}
           </div>
         </div>
 

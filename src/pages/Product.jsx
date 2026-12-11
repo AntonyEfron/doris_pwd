@@ -15,6 +15,7 @@ export default function Product() {
   const [liveProduct, setLiveProduct] = useState(null)
   const [selectedOptions, setSelectedOptions] = useState({})
   const [size, setSize] = useState(null)
+  const [activeImageIdx, setActiveImageIdx] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -99,33 +100,72 @@ export default function Product() {
     } catch { /* cancelled */ }
   }
 
-  const add = () => {
+  const add = async () => {
     if (!canAdd) return
+    let ok = false
     if (product.hasVariants && matchedVariant) {
       const label = matchedVariant.optionValues.map((ov) => `${ov.name}: ${ov.value}`).join(' / ')
-      addToCart(product.id, label, 1, {
+      ok = await addToCart(product.id, label, 1, {
+        productId: product._id,
         variantId: matchedVariant._id,
         unitPrice: displayPrice,
       })
     } else {
-      addToCart(product.id, size, 1, { unitPrice: displayPrice })
+      ok = await addToCart(product.id, size, 1, {
+        productId: product._id,
+        unitPrice: displayPrice,
+      })
     }
-    setCartOpen(true)
+    if (ok) setCartOpen(true)
   }
+
+  const galleryImages = useMemo(() => {
+    if (Array.isArray(product?.images) && product.images.length > 0) {
+      return product.images.filter((img) => img && img.url)
+    }
+    return []
+  }, [product])
+
+  useEffect(() => {
+    setActiveImageIdx(0)
+  }, [product?.id])
+
+  const activeImage = galleryImages[activeImageIdx]?.url || product?.image || ''
 
   return (
     <section className="pdp">
-      <div className="pdp-media">
-        <ProductArt product={product} />
-        <div className="pdp-bar">
-          <button className="glass" aria-label="Back" onClick={() => nav(-1)}><ArrowLeft /></button>
-          <div>
-            <button className="glass" aria-label="Share" onClick={share}><ShareIcon /></button>
-            <button className={`glass ${liked ? 'on' : ''}`} aria-label="Wishlist" onClick={() => toggleWish(product.id)}>
-              <HeartIcon filled={liked} />
-            </button>
+      <div className="pdp-gallery">
+        <div className="pdp-media">
+          {activeImage ? (
+            <img src={activeImage} alt={product.name} />
+          ) : (
+            <ProductArt product={product} />
+          )}
+          <div className="pdp-bar">
+            <button className="glass" aria-label="Back" onClick={() => nav(-1)}><ArrowLeft /></button>
+            <div>
+              <button className="glass" aria-label="Share" onClick={share}><ShareIcon /></button>
+              <button className={`glass ${liked ? 'on' : ''}`} aria-label="Wishlist" onClick={() => toggleWish(product.id)}>
+                <HeartIcon filled={liked} />
+              </button>
+            </div>
           </div>
         </div>
+        {galleryImages.length > 1 && (
+          <div className="pdp-thumbs" role="list" aria-label="Product images">
+            {galleryImages.map((img, idx) => (
+              <button
+                key={img.url + idx}
+                type="button"
+                className={`pdp-thumb ${idx === activeImageIdx ? 'active' : ''}`}
+                onClick={() => setActiveImageIdx(idx)}
+                aria-label={`View image ${idx + 1}`}
+              >
+                <img src={img.url} alt={img.alt || `${product.name} ${idx + 1}`} />
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="pdp-info">

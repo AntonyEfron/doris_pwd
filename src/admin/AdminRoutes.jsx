@@ -6,6 +6,9 @@ import AdminLogin from './pages/AdminLogin'
 import Categories from './pages/Categories'
 import Products from './pages/Products'
 import ProductForm from './pages/ProductForm'
+import Orders from './pages/Orders'
+import Giveaways from './pages/Giveaways'
+import Coupons from './pages/Coupons'
 
 export default function AdminRoutes() {
   return (
@@ -18,6 +21,9 @@ export default function AdminRoutes() {
           <Route path="products" element={<Products />} />
           <Route path="products/new" element={<ProductForm />} />
           <Route path="products/:id" element={<ProductForm />} />
+          <Route path="orders" element={<Orders />} />
+          <Route path="giveaways" element={<Giveaways />} />
+          <Route path="coupons" element={<Coupons />} />
           <Route path="*" element={<Navigate to="/admin/products" replace />} />
         </Route>
       </Route>

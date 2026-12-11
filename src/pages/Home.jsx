@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
 import ProductCard from '../components/ProductCard'
 import ProductArt from '../components/ProductArt'
+import GiveawayBanner from '../components/GiveawayBanner'
 import { ArrowUpRight } from '../components/Icons'
 import { useStore } from '../context/StoreContext'
 
@@ -147,6 +148,8 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      <GiveawayBanner />
 
       {categoryCards.length > 0 && (
         <section className="section">
