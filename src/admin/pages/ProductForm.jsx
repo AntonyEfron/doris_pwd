@@ -34,7 +34,6 @@ export default function ProductForm() {
 
   const [form, setForm] = useState(EMPTY_PRODUCT)
   const [categories, setCategories] = useState([])
-  const [brands, setBrands] = useState([])
   const [variants, setVariants] = useState([])
   const [savedOptions, setSavedOptions] = useState([])
 
@@ -66,12 +65,8 @@ export default function ProductForm() {
     setLoading(true)
     setError('')
     try {
-      const [catRes, brandRes] = await Promise.all([
-        apiFetch('/categories?limit=100'),
-        apiFetch('/brands?limit=100'),
-      ])
+      const catRes = await apiFetch('/categories?limit=100')
       setCategories(Array.isArray(catRes?.data) ? catRes.data : [])
-      setBrands(Array.isArray(brandRes?.data) ? brandRes.data : [])
 
       if (isEdit) {
         const [prodRes, varRes] = await Promise.all([
@@ -391,7 +386,7 @@ export default function ProductForm() {
           />
         </div>
 
-        <div className="admin-grid-3">
+        <div className="admin-grid-2">
           <div className="admin-field">
             <label htmlFor="prod-cat">Category *</label>
             <select
@@ -422,21 +417,6 @@ export default function ProductForm() {
               <option value="">None</option>
               {categories.map((c) => (
                 <option key={c._id} value={c._id}>{c.name}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="admin-field">
-            <label htmlFor="prod-brand">Brand</label>
-            <select
-              id="prod-brand"
-              className="admin-select"
-              value={form.brand}
-              onChange={(e) => setForm((f) => ({ ...f, brand: e.target.value }))}
-            >
-              <option value="">None</option>
-              {brands.map((b) => (
-                <option key={b._id} value={b._id}>{b.name}</option>
               ))}
             </select>
           </div>

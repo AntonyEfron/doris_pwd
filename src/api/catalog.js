@@ -93,7 +93,7 @@ export function normalizeProduct(doc) {
     category: categoryName,
     categorySlug,
     categoryId,
-    brand: typeof doc.brand === 'object' && doc.brand !== null ? doc.brand.name : '',
+    brand: typeof doc.brand === 'object' && doc.brand !== null ? doc.brand.name : 'Doris',
     brandId: typeof doc.brand === 'object' && doc.brand !== null ? doc.brand._id : doc.brand || '',
     tags: Array.isArray(doc.tags) ? doc.tags : [],
     rating: Number(doc.ratingsAverage ?? doc.rating ?? 0),

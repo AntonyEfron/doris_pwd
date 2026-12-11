@@ -1,8 +1,10 @@
 import { Link } from 'react-router-dom'
 import { useStore } from '../context/StoreContext'
+import { useAuth } from '../context/AuthContext'
 
 export default function Footer() {
   const { categoryNames, audience } = useStore()
+  const { isAdmin } = useAuth()
   const shopCats = categoryNames.filter((c) => c !== 'All').slice(0, 4)
 
   return (
@@ -13,6 +15,11 @@ export default function Footer() {
             <img src="/logo.png" alt="Doris" />
           </Link>
           <p className="muted">Timeless suits, fluid dresses, and quiet-luxury tailoring for men and women.</p>
+          <div style={{ marginTop: 14 }}>
+            <Link to="/admin" className="admin-entry-link">
+              {isAdmin ? 'Admin Panel →' : 'Admin Login →'}
+            </Link>
+          </div>
         </div>
         <div className="footer-cols">
           <div>
