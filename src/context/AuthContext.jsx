@@ -53,6 +53,41 @@ export function AuthProvider({ children }) {
     return nextUser
   }, [])
 
+  const register = useCallback(async ({ name, email, password, phone }) => {
+    const body = { name, email, password }
+    if (phone && phone.trim()) body.phone = phone.trim()
+    const res = await apiFetch('/auth/register', {
+      method: 'POST',
+      body,
+      token: '',
+    })
+    const nextToken = res?.data?.token || ''
+    const nextUser = res?.data?.user || null
+    setStoredToken(nextToken)
+    setToken(nextToken)
+    setUser(nextUser)
+    return nextUser
+  }, [])
+
+  const updateProfile = useCallback(async (updates) => {
+    const res = await apiFetch('/auth/me', {
+      method: 'PATCH',
+      body: updates,
+    })
+    const nextUser = res?.data?.user || null
+    if (nextUser) setUser(nextUser)
+    return nextUser
+  }, [])
+
+  const refreshUser = useCallback(async () => {
+    const currentToken = getStoredToken()
+    if (!currentToken) return null
+    const res = await apiFetch('/auth/me', { token: currentToken })
+    const nextUser = res?.data?.user || null
+    setUser(nextUser)
+    return nextUser
+  }, [])
+
   const logout = useCallback(async () => {
     try {
       await apiFetch('/auth/logout', { method: 'POST' })
@@ -71,6 +106,9 @@ export function AuthProvider({ children }) {
     isAuthenticated: Boolean(user),
     isAdmin: user?.role === 'admin',
     login,
+    register,
+    updateProfile,
+    refreshUser,
     logout,
   }
 

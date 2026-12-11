@@ -24,10 +24,11 @@ export default function Footer() {
           </div>
           <div>
             <h4>Help</h4>
+            <Link to="/track">Track Order &amp; Coupons</Link>
             <Link to="/wishlist">Saved Items</Link>
             <Link to="/checkout">Checkout</Link>
+            <Link to="/shipping">Shipping &amp; Returns</Link>
             <Link to="/admin">Admin</Link>
-            <a href="#shipping">Shipping &amp; Returns</a>
           </div>
         </div>
       </div>

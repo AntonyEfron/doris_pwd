@@ -9,6 +9,8 @@ import Shop from './pages/Shop'
 import Product from './pages/Product'
 import Wishlist from './pages/Wishlist'
 import Checkout from './pages/Checkout'
+import TrackOrder from './pages/TrackOrder'
+import InfoPage from './pages/InfoPage'
 import { useStore } from './context/StoreContext'
 
 const AdminRoutes = lazy(() => import('./admin/AdminRoutes'))
@@ -33,6 +35,8 @@ function StorefrontShell() {
           <Route path="/product/:id" element={<Product />} />
           <Route path="/wishlist" element={<Wishlist />} />
           <Route path="/checkout" element={<Checkout />} />
+          <Route path="/track" element={<TrackOrder />} />
+          <Route path="/shipping" element={<InfoPage />} />
           <Route path="*" element={<Home />} />
         </Routes>
       </main>

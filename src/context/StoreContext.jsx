@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { apiFetch } from '../api/client'
 import { formatMoney, normalizeCategory, normalizeProduct } from '../api/catalog'
 import {
@@ -8,6 +8,8 @@ import {
 } from '../data'
 
 const StoreContext = createContext(null)
+
+const isMongoId = (val) => /^[a-f\d]{24}$/i.test(String(val || ''))
 
 function usePersisted(key, initial) {
   const [value, setValue] = useState(() => {
@@ -43,10 +45,11 @@ const STATIC_PRODUCTS = FALLBACK_PRODUCTS.map((p) => ({
 
 export function StoreProvider({ children }) {
   const [audience, setAudienceState] = usePersisted('doris-audience', 'women') // 'women' | 'men'
-  const [cart, setCart] = usePersisted('doris-cart', []) // [{id,size,variantId,unitPrice,qty}]
+  const [cart, setCart] = usePersisted('doris-cart', []) // [{id,productId,size,variantId,unitPrice,qty}]
   const [wishlist, setWishlist] = usePersisted('doris-wishlist', []) // [id]
   const [cartOpen, setCartOpen] = useState(false)
   const [toast, setToast] = useState('')
+  const toastTimerRef = useRef(null)
 
   const [allProducts, setAllProducts] = useState(STATIC_PRODUCTS)
   const [allCategories, setAllCategories] = useState([])
@@ -73,7 +76,8 @@ export function StoreProvider({ children }) {
 
   const flash = useCallback((msg) => {
     setToast(msg)
-    setTimeout(() => setToast(''), 2200)
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = setTimeout(() => setToast(''), 2600)
   }, [])
 
   const refreshCatalog = useCallback(async () => {
@@ -142,6 +146,8 @@ export function StoreProvider({ children }) {
 
   const addToCart = useCallback(
     (id, size, qty = 1, extra = {}) => {
+      const matched = getProduct(id)
+      const productId = extra.productId || matched?._id || id
       const keySize = size || 'One size'
       setCart((c) => {
         const i = c.findIndex(
@@ -157,6 +163,7 @@ export function StoreProvider({ children }) {
           ...c,
           {
             id,
+            productId: isMongoId(productId) ? productId : null,
             size: keySize,
             qty,
             variantId: extra.variantId || null,
@@ -165,43 +172,50 @@ export function StoreProvider({ children }) {
         ]
       })
       flash('Added to cart')
+      return true
     },
-    [setCart, flash]
+    [getProduct, setCart, flash]
   )
 
-  const updateQty = (id, size, qty, variantId = null) =>
-    setCart((c) =>
-      qty <= 0
-        ? c.filter(
-            (l) =>
-              !(
-                l.id === id &&
-                l.size === size &&
-                String(l.variantId || '') === String(variantId || '')
-              )
-          )
-        : c.map((l) =>
-            l.id === id &&
-            l.size === size &&
-            String(l.variantId || '') === String(variantId || '')
-              ? { ...l, qty }
-              : l
-          )
-    )
+  const updateQty = useCallback(
+    (id, size, qty, variantId = null) =>
+      setCart((c) =>
+        qty <= 0
+          ? c.filter(
+              (l) =>
+                !(
+                  l.id === id &&
+                  l.size === size &&
+                  String(l.variantId || '') === String(variantId || '')
+                )
+            )
+          : c.map((l) =>
+              l.id === id &&
+              l.size === size &&
+              String(l.variantId || '') === String(variantId || '')
+                ? { ...l, qty }
+                : l
+            )
+      ),
+    [setCart]
+  )
 
-  const removeLine = (id, size, variantId = null) =>
-    setCart((c) =>
-      c.filter(
-        (l) =>
-          !(
-            l.id === id &&
-            l.size === size &&
-            String(l.variantId || '') === String(variantId || '')
-          )
-      )
-    )
+  const removeLine = useCallback(
+    (id, size, variantId = null) =>
+      setCart((c) =>
+        c.filter(
+          (l) =>
+            !(
+              l.id === id &&
+              l.size === size &&
+              String(l.variantId || '') === String(variantId || '')
+            )
+        )
+      ),
+    [setCart]
+  )
 
-  const clearCart = () => setCart([])
+  const clearCart = useCallback(() => setCart([]), [setCart])
 
   const toggleWish = (id) =>
     setWishlist((w) => {
@@ -225,7 +239,13 @@ export function StoreProvider({ children }) {
               ? variant.salePrice
               : variant.price
             : l.unitPrice ?? product.price
-          return { ...l, product, unitPrice }
+          return {
+            ...l,
+            productId: l.productId || product._id,
+            product,
+            unitPrice,
+            lineTotal: unitPrice * l.qty,
+          }
         })
         .filter(Boolean),
     [cart, getProduct]
