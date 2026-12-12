@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch } from '../api/client'
 import { useStore } from '../context/StoreContext'
+import { CheckoutSummarySkeleton } from '../components/Skeletons'
 
 let razorpayScriptPromise = null
 
@@ -25,40 +26,144 @@ function loadRazorpayScript() {
   return razorpayScriptPromise
 }
 
+const PAYMENT_METHODS = [
+  { id: 'razorpay', label: 'Pay Online (Razorpay · UPI / Card / Netbanking)' },
+  { id: 'cod', label: 'Cash on Delivery (COD)' },
+]
+
 export default function Checkout() {
-  const { lines, subtotal, clearCart, refreshCatalog, money, audience } = useStore()
-  const [done, setDone] = useState(null)
-  const [couponCode, setCouponCode] = useState('')
-  const [paying, setPaying] = useState(false)
+  const { lines, subtotal, clearCart, refreshCatalog, money, audience, flash } = useStore()
+  const [form, setForm] = useState({
+    fullName: '',
+    phone: '',
+    email: '',
+    line1: '',
+    line2: '',
+    city: '',
+    state: '',
+    postalCode: '',
+    country: 'India',
+  })
+  const [paymentMethod, setPaymentMethod] = useState('razorpay')
+  const [note, setNote] = useState('')
+  const [couponInput, setCouponInput] = useState('')
+  const [appliedCoupon, setAppliedCoupon] = useState(null)
+  const [couponBusy, setCouponBusy] = useState(false)
+  const [pricing, setPricing] = useState(null)
+  const [pricingLoading, setPricingLoading] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const [createdOrder, setCreatedOrder] = useState(null)
 
-  const shipping = subtotal >= 999 || subtotal === 0 ? 0 : 99
-  const estimatedTax = Math.round(subtotal * 0.18 * 100) / 100
-  const estimatedTotal = Math.round((subtotal + shipping + estimatedTax) * 100) / 100
+  useEffect(() => {
+    let cancelled = false
+    if (!lines.length) {
+      setPricing(null)
+      return undefined
+    }
+    const items = lines.map((l) => ({
+      productId: l.productId || l.product?._id || l.product?.id,
+      variantId: l.variantId || null,
+      quantity: l.qty,
+    }))
+    setPricingLoading(true)
+    apiFetch('/orders/preview', {
+      method: 'POST',
+      body: { items, couponCode: appliedCoupon?.code || undefined },
+    })
+      .then((res) => {
+        if (!cancelled && res?.data?.pricing) {
+          setPricing(res.data.pricing)
+        }
+      })
+      .catch(() => {
+        /* fallback to client estimate when offline */
+      })
+      .finally(() => {
+        if (!cancelled) setPricingLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [lines, appliedCoupon])
 
-  const submit = async (e) => {
+  const handleApplyCoupon = async (e) => {
+    e.preventDefault()
+    const code = couponInput.trim().toUpperCase()
+    if (!code) return
+    setCouponBusy(true)
+    setError('')
+    try {
+      const items = lines.map((l) => ({
+        productId: l.productId || l.product?._id || l.product?.id,
+        variantId: l.variantId || null,
+        quantity: l.qty,
+      }))
+      const res = await apiFetch('/orders/preview', {
+        method: 'POST',
+        body: { items, couponCode: code },
+      })
+      if (res?.data?.pricing) {
+        setPricing(res.data.pricing)
+      }
+      setAppliedCoupon({ code })
+      setCouponInput('')
+      flash?.(`Coupon ${code} applied`)
+    } catch (err) {
+      setError(err?.errors?.[0]?.message || err.message || 'Invalid coupon code')
+    } finally {
+      setCouponBusy(false)
+    }
+  }
+
+  const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
-    setPaying(true)
-
-    const f = new FormData(e.target)
-    const shippingAddress = {
-      fullName: String(f.get('name') || '').trim(),
-      email: String(f.get('email') || '').trim(),
-      phone: String(f.get('phone') || '').trim(),
-      line1: String(f.get('address') || '').trim(),
-      city: String(f.get('city') || '').trim(),
-      state: String(f.get('state') || '').trim(),
-      postalCode: String(f.get('zip') || '').trim(),
-      country: 'India',
-    }
+    setSubmitting(true)
 
     const items = lines.map((l) => ({
-      productId: l.product._id || l.product.id,
+      productId: l.productId || l.product?._id || l.product?.id,
       variantId: l.variantId || null,
       quantity: l.qty,
     }))
 
+    const shippingAddress = {
+      fullName: form.fullName.trim(),
+      email: form.email.trim() || undefined,
+      phone: form.phone.trim(),
+      line1: form.line1.trim(),
+      line2: form.line2.trim(),
+      city: form.city.trim(),
+      state: form.state.trim(),
+      postalCode: form.postalCode.trim(),
+      country: form.country.trim() || 'India',
+    }
+
+    if (paymentMethod === 'cod') {
+      try {
+        const res = await apiFetch('/orders/guest', {
+          method: 'POST',
+          body: {
+            items,
+            email: shippingAddress.email,
+            shippingAddress,
+            paymentMethod: 'cod',
+            couponCode: appliedCoupon?.code || undefined,
+            note: note.trim() || undefined,
+          },
+        })
+        setCreatedOrder(res?.data?.order || null)
+        clearCart()
+        await refreshCatalog?.().catch(() => {})
+      } catch (err) {
+        setError(err?.errors?.[0]?.message || err.message || 'Failed to place order')
+      } finally {
+        setSubmitting(false)
+      }
+      return
+    }
+
+    // Razorpay online checkout
     try {
       const sdkLoaded = await loadRazorpayScript()
       if (!sdkLoaded || !window.Razorpay) {
@@ -69,11 +174,11 @@ export default function Checkout() {
         method: 'POST',
         body: {
           items,
-          couponCode: couponCode.trim() || undefined,
+          couponCode: appliedCoupon?.code || undefined,
         },
       })
 
-      const { keyId, razorpayOrderId, amount, currency, pricing } = createRes.data
+      const { keyId, razorpayOrderId, amount, currency, pricing: rzpPricing } = createRes.data
 
       const options = {
         key: keyId,
@@ -84,19 +189,19 @@ export default function Checkout() {
         order_id: razorpayOrderId,
         prefill: {
           name: shippingAddress.fullName,
-          email: shippingAddress.email,
+          email: shippingAddress.email || '',
           contact: shippingAddress.phone,
         },
         notes: {
           city: shippingAddress.city,
-          subtotal: String(pricing?.subtotal ?? subtotal),
+          subtotal: String(rzpPricing?.subtotal ?? subtotal),
         },
         theme: {
           color: audience === 'men' ? '#1d4ed8' : '#e11d48',
         },
         modal: {
           ondismiss: () => {
-            setPaying(false)
+            setSubmitting(false)
           },
         },
         handler: async (response) => {
@@ -109,26 +214,20 @@ export default function Checkout() {
                 razorpay_signature: response.razorpay_signature,
                 items,
                 shippingAddress,
-                couponCode: couponCode.trim() || undefined,
+                couponCode: appliedCoupon?.code || undefined,
               },
             })
 
-            const order = verifyRes?.data?.order
+            setCreatedOrder(verifyRes?.data?.order || null)
             clearCart()
-            await refreshCatalog().catch(() => {})
-            setDone({
-              name: shippingAddress.fullName,
-              orderNumber: order?.orderNumber || response.razorpay_order_id,
-              paymentId: response.razorpay_payment_id,
-              total: order?.pricing?.total ?? pricing?.total ?? estimatedTotal,
-            })
+            await refreshCatalog?.().catch(() => {})
           } catch (verifyErr) {
             setError(
               verifyErr.message ||
                 'Payment succeeded, but order verification failed. Please contact support.'
             )
           } finally {
-            setPaying(false)
+            setSubmitting(false)
           }
         },
       }
@@ -136,50 +235,11 @@ export default function Checkout() {
       const rzp = new window.Razorpay(options)
       rzp.on('payment.failed', (resp) => {
         setError(resp?.error?.description || 'Payment failed. Please try again.')
-        setPaying(false)
+        setSubmitting(false)
       })
       rzp.open()
     } catch (err) {
-      setError(err.message || 'Unable to start Razorpay checkout.')
-      setPaying(false)
-    }
-  }
-
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    setError('')
-    setSubmitting(true)
-    try {
-      const items = lines.map((l) => ({
-        productId: l.productId || l.product?._id,
-        variantId: l.variantId || null,
-        quantity: l.qty,
-      }))
-      const res = await apiFetch('/orders/guest', {
-        method: 'POST',
-        body: {
-          items,
-          email: form.email.trim() || undefined,
-          shippingAddress: {
-            fullName: form.fullName.trim(),
-            phone: form.phone.trim(),
-            line1: form.line1.trim(),
-            line2: form.line2.trim(),
-            city: form.city.trim(),
-            state: form.state.trim(),
-            postalCode: form.postalCode.trim(),
-            country: form.country.trim() || 'India',
-          },
-          paymentMethod,
-          couponCode: appliedCoupon?.code || undefined,
-          note: note.trim() || undefined,
-        },
-      })
-      setCreatedOrder(res?.data?.order || null)
-      clearCart()
-    } catch (err) {
-      setError(err?.errors?.[0]?.message || err.message || 'Failed to place order')
-    } finally {
+      setError(err?.errors?.[0]?.message || err.message || 'Unable to start Razorpay checkout.')
       setSubmitting(false)
     }
   }
@@ -187,21 +247,16 @@ export default function Checkout() {
   if (createdOrder) {
     return (
       <section className="section center">
-<<<<<<< HEAD
-        <h2>Thank you, {done.name}</h2>
-        <p className="muted">
-          Order <strong>{done.orderNumber}</strong> is confirmed and paid ({money(done.total)}).
-        </p>
-        <p className="muted" style={{ fontSize: 13 }}>
-          Razorpay Payment ID: {done.paymentId}
-        </p>
-        <Link to="/shop" className="btn">Continue shopping</Link>
-=======
         <h2>Thank you, {createdOrder.shippingAddress?.fullName}</h2>
         <p className="muted">
-          Order <strong>{createdOrder.orderNumber}</strong> is placed ({createdOrder.status}).
-          Total: <strong>{money(createdOrder.pricing?.total)}</strong>.
+          Order <strong>{createdOrder.orderNumber}</strong> is {createdOrder.status} (
+          <strong>{money(createdOrder.pricing?.total)}</strong>).
         </p>
+        {createdOrder.payment?.razorpayPaymentId && (
+          <p className="muted" style={{ fontSize: 13 }}>
+            Razorpay Payment ID: {createdOrder.payment.razorpayPaymentId}
+          </p>
+        )}
         <p className="muted" style={{ fontSize: 13 }}>
           Save your order number <strong>{createdOrder.orderNumber}</strong> or phone number to track your order and view your giveaway coupon once delivered.
         </p>
@@ -211,7 +266,6 @@ export default function Checkout() {
           </Link>
           <Link to="/shop" className="chip">Continue shopping</Link>
         </div>
->>>>>>> c28ff3df41d60384b9b02b6bad0037d4a5d6f59a
       </section>
     )
   }
@@ -225,53 +279,18 @@ export default function Checkout() {
     )
   }
 
+  const fallbackTax = Math.round((subtotal * 0.18 + Number.EPSILON) * 100) / 100
+  const fallbackShipping = subtotal >= 999 || subtotal === 0 ? 0 : 99
   const displayPricing = pricing || {
     subtotal,
     discount: 0,
-    shipping: subtotal >= 999 || subtotal === 0 ? 0 : 99,
-    tax: Math.round((subtotal * 0.18 + Number.EPSILON) * 100) / 100,
-    total: subtotal + (subtotal >= 999 || subtotal === 0 ? 0 : 99) + Math.round((subtotal * 0.18 + Number.EPSILON) * 100) / 100,
+    shipping: fallbackShipping,
+    tax: fallbackTax,
+    total: subtotal + fallbackShipping + fallbackTax,
   }
 
   return (
     <section className="section checkout">
-<<<<<<< HEAD
-      <form onSubmit={submit} className="form">
-        <h2>Delivery &amp; Payment</h2>
-        {error && (
-          <div
-            style={{
-              padding: '12px 14px',
-              borderRadius: 12,
-              background: '#fef2f2',
-              color: '#b91c1c',
-              border: '1px solid #fecaca',
-              fontSize: 14,
-            }}
-          >
-            {error}
-          </div>
-        )}
-        <input name="name" placeholder="Full name" required autoComplete="name" />
-        <input name="email" type="email" placeholder="Email" required autoComplete="email" />
-        <input name="phone" type="tel" placeholder="Phone (e.g. +919876543210)" required autoComplete="tel" />
-        <input name="address" placeholder="Street address" required autoComplete="street-address" />
-        <div className="two">
-          <input name="city" placeholder="City" required />
-          <input name="state" placeholder="State" required />
-        </div>
-        <div className="two">
-          <input name="zip" placeholder="Postal code" required />
-          <input
-            name="coupon"
-            placeholder="Coupon code (optional)"
-            value={couponCode}
-            onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-          />
-        </div>
-        <button className="btn wide" type="submit" disabled={paying}>
-          {paying ? 'Opening Razorpay...' : `Pay with Razorpay · ${money(estimatedTotal)}`}
-=======
       <form onSubmit={handleSubmit} className="form">
         <h2>Delivery &amp; Payment</h2>
         {error && <div className="form-alert error">{error}</div>}
@@ -368,8 +387,13 @@ export default function Checkout() {
         />
 
         <button className="btn wide" type="submit" disabled={submitting}>
-          {submitting ? 'Placing order...' : `Place order · ${money(displayPricing.total)}`}
->>>>>>> c28ff3df41d60384b9b02b6bad0037d4a5d6f59a
+          {submitting
+            ? paymentMethod === 'razorpay'
+              ? 'Opening Razorpay...'
+              : 'Placing order...'
+            : paymentMethod === 'razorpay'
+              ? `Pay with Razorpay · ${money(displayPricing.total)}`
+              : `Place COD order · ${money(displayPricing.total)}`}
         </button>
       </form>
 
@@ -381,15 +405,6 @@ export default function Checkout() {
             <span>{money(l.unitPrice * l.qty, l.product.currency)}</span>
           </div>
         ))}
-<<<<<<< HEAD
-        <div className="row"><span>Subtotal</span><span>{money(subtotal)}</span></div>
-        <div className="row"><span>Shipping</span><span>{shipping ? money(shipping) : 'Free'}</span></div>
-        <div className="row"><span>Est. Tax (18% GST)</span><span>{money(estimatedTax)}</span></div>
-        <div className="row total"><strong>Estimated Total</strong><strong>{money(estimatedTotal)}</strong></div>
-        <p className="muted" style={{ fontSize: 12 }}>
-          Final total (including any coupon discount) is verified on the server before Razorpay opens.
-        </p>
-=======
 
         <div className="coupon-box">
           {appliedCoupon ? (
@@ -398,7 +413,7 @@ export default function Checkout() {
               <button
                 type="button"
                 className="link"
-                onClick={() => { setAppliedCoupon(null); flash('Coupon removed') }}
+                onClick={() => { setAppliedCoupon(null); flash?.('Coupon removed') }}
               >
                 Remove
               </button>
@@ -418,14 +433,19 @@ export default function Checkout() {
           )}
         </div>
 
-        <div className="row"><span>Subtotal</span><span>{money(displayPricing.subtotal)}</span></div>
-        {displayPricing.discount > 0 && (
-          <div className="row"><span>Discount</span><span>−{money(displayPricing.discount)}</span></div>
+        {pricingLoading && !pricing ? (
+          <CheckoutSummarySkeleton />
+        ) : (
+          <>
+            <div className="row"><span>Subtotal</span><span>{money(displayPricing.subtotal)}</span></div>
+            {displayPricing.discount > 0 && (
+              <div className="row"><span>Discount</span><span>−{money(displayPricing.discount)}</span></div>
+            )}
+            <div className="row"><span>Shipping</span><span>{displayPricing.shipping ? money(displayPricing.shipping) : 'Free'}</span></div>
+            <div className="row"><span>Tax (incl. in total)</span><span>{money(displayPricing.tax)}</span></div>
+            <div className="row total"><strong>Total</strong><strong>{money(displayPricing.total)}</strong></div>
+          </>
         )}
-        <div className="row"><span>Shipping</span><span>{displayPricing.shipping ? money(displayPricing.shipping) : 'Free'}</span></div>
-        <div className="row"><span>Tax (incl. in total)</span><span>{money(displayPricing.tax)}</span></div>
-        <div className="row total"><strong>Total</strong><strong>{money(displayPricing.total)}</strong></div>
->>>>>>> c28ff3df41d60384b9b02b6bad0037d4a5d6f59a
       </aside>
     </section>
   )

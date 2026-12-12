@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { apiFetch, apiUpload } from '../../api/client'
 import { formatMoney } from '../../api/catalog'
 import { useStore } from '../../context/StoreContext'
+import { ProductFormSkeleton } from '../../components/Skeletons'
 
 const EMPTY_PRODUCT = {
   name: '',
@@ -327,7 +328,7 @@ export default function ProductForm() {
   }
 
   if (loading) {
-    return <p className="muted">Loading product...</p>
+    return <ProductFormSkeleton />
   }
 
   return (

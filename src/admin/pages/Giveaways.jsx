@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../api/client'
 import { formatMoney } from '../../api/catalog'
+import { CardsListSkeleton, TableSkeleton } from '../../components/Skeletons'
 
 const DEFAULT_FORM = {
   title: 'Doris Mega Giveaway',
@@ -314,7 +315,7 @@ export default function Giveaways() {
       )}
 
       {loading ? (
-        <p className="muted">Loading campaigns...</p>
+        <CardsListSkeleton count={2} />
       ) : campaigns.length === 0 ? (
         <div className="admin-card">
           <p className="muted">No giveaway campaigns yet. Create one to start issuing coupons on delivered orders.</p>
@@ -440,7 +441,7 @@ export default function Giveaways() {
             </div>
             <div className="admin-modal-body">
               {ticketsLoading ? (
-                <p className="muted">Loading coupons...</p>
+                <TableSkeleton rows={4} cols={5} />
               ) : ticketsModal.tickets.length === 0 ? (
                 <p className="muted">No coupons issued for this campaign yet.</p>
               ) : (

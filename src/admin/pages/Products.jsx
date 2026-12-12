@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { apiFetch } from '../../api/client'
 import { formatMoney } from '../../api/catalog'
 import { useStore } from '../../context/StoreContext'
+import { TableSkeleton } from '../../components/Skeletons'
 
 export default function Products() {
   const { refreshCatalog } = useStore()
@@ -278,7 +279,7 @@ export default function Products() {
         )}
 
         {loading ? (
-          <p className="muted">Loading products...</p>
+          <TableSkeleton rows={6} cols={7} />
         ) : products.length === 0 ? (
           <p className="muted">No products found.</p>
         ) : (

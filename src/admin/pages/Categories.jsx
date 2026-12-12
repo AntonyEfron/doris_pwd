@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiFetch, apiUpload } from '../../api/client'
 import { formatMoney } from '../../api/catalog'
 import { useStore } from '../../context/StoreContext'
+import { TableSkeleton } from '../../components/Skeletons'
 
 const EMPTY_FORM = {
   name: '',
@@ -426,7 +427,7 @@ export default function Categories() {
         </div>
 
         {loading ? (
-          <p className="muted">Loading categories...</p>
+          <TableSkeleton rows={5} cols={6} />
         ) : treeRows.length === 0 ? (
           <p className="muted">No categories yet. Add your first category above.</p>
         ) : (

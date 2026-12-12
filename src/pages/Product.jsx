@@ -5,6 +5,7 @@ import { ArrowLeft, HeartIcon, ShareIcon, StarIcon } from '../components/Icons'
 import { useStore } from '../context/StoreContext'
 import { apiFetch } from '../api/client'
 import { normalizeProduct } from '../api/catalog'
+import { ProductDetailSkeleton } from '../components/Skeletons'
 
 export default function Product() {
   const { id } = useParams()
@@ -13,12 +14,14 @@ export default function Product() {
 
   const cachedProduct = getProduct(id)
   const [liveProduct, setLiveProduct] = useState(null)
+  const [loadingDetail, setLoadingDetail] = useState(!cachedProduct)
   const [selectedOptions, setSelectedOptions] = useState({})
   const [size, setSize] = useState(null)
   const [activeImageIdx, setActiveImageIdx] = useState(0)
 
   useEffect(() => {
     let cancelled = false
+    setLoadingDetail(!cachedProduct)
     apiFetch(`/products/${encodeURIComponent(id)}`)
       .then((res) => {
         if (!cancelled && res?.data?.product) {
@@ -28,10 +31,13 @@ export default function Product() {
       .catch(() => {
         /* fallback to cached catalog item */
       })
+      .finally(() => {
+        if (!cancelled) setLoadingDetail(false)
+      })
     return () => {
       cancelled = true
     }
-  }, [id])
+  }, [id, cachedProduct])
 
   const product = liveProduct || cachedProduct
 
@@ -64,6 +70,10 @@ export default function Product() {
       })
     )
   }, [product, selectedOptions])
+
+  if (!product && loadingDetail) {
+    return <ProductDetailSkeleton />
+  }
 
   if (!product) {
     return (

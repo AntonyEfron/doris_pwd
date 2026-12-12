@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch } from '../api/client'
 import { useStore } from '../context/StoreContext'
+import { Skeleton } from './Skeletons'
 
 export default function GiveawayBanner() {
   const { money } = useStore()
   const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(true)
 
   const load = useCallback(async () => {
     try {
@@ -13,6 +15,8 @@ export default function GiveawayBanner() {
       setData(res?.data || null)
     } catch {
       /* ignore if backend unavailable */
+    } finally {
+      setLoading(false)
     }
   }, [])
 
@@ -21,6 +25,17 @@ export default function GiveawayBanner() {
     const timer = setInterval(load, 30000)
     return () => clearInterval(timer)
   }, [load])
+
+  if (loading && !data) {
+    return (
+      <section className="section giveaway-banner" aria-busy="true" aria-label="Loading giveaway">
+        <Skeleton className="sk-line" style={{ width: 110 }} />
+        <Skeleton className="sk-title" style={{ width: '48%' }} />
+        <Skeleton className="sk-line" style={{ width: '75%' }} />
+        <Skeleton className="sk-line" style={{ height: 10, width: '100%' }} />
+      </section>
+    )
+  }
 
   const campaign = data?.campaign
   if (!campaign) return null

@@ -1,18 +1,13 @@
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { AdminShellSkeleton } from '../components/Skeletons'
 
 export default function AdminGuard() {
   const { user, loading, isAuthenticated, isAdmin, logout } = useAuth()
   const location = useLocation()
 
   if (loading) {
-    return (
-      <div className="admin-login-wrap">
-        <div className="admin-login-card">
-          <p className="muted">Checking session...</p>
-        </div>
-      </div>
-    )
+    return <AdminShellSkeleton />
   }
 
   if (!isAuthenticated) {

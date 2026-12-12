@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../api/client'
 import { formatMoney } from '../../api/catalog'
+import { TableSkeleton } from '../../components/Skeletons'
 
 const EMPTY_FORM = {
   code: '',
@@ -208,7 +209,7 @@ export default function Coupons() {
 
       <div className="admin-card">
         {loading ? (
-          <p className="muted">Loading coupons...</p>
+          <TableSkeleton rows={5} cols={6} />
         ) : coupons.length === 0 ? (
           <p className="muted">No promo coupons created yet.</p>
         ) : (

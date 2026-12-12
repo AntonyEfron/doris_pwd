@@ -4,6 +4,7 @@ import { apiFetch } from '../api/client'
 import CustomerAuthForm from '../components/CustomerAuthForm'
 import { useAuth } from '../context/AuthContext'
 import { useStore } from '../context/StoreContext'
+import { AccountPageSkeleton, CardsListSkeleton } from '../components/Skeletons'
 
 const CANCELLABLE = new Set(['pending', 'confirmed', 'processing'])
 
@@ -171,11 +172,7 @@ export default function Account() {
   }
 
   if (loading) {
-    return (
-      <section className="section center">
-        <p className="muted">Loading your account...</p>
-      </section>
-    )
+    return <AccountPageSkeleton />
   }
 
   if (!isAuthenticated) {
@@ -250,7 +247,7 @@ export default function Account() {
       {tab === 'orders' && (
         <div className="account-stack">
           {ordersLoading ? (
-            <p className="muted">Loading orders...</p>
+            <CardsListSkeleton count={3} />
           ) : orders.length === 0 ? (
             <div className="account-card">
               <p className="muted">You haven&apos;t placed any orders yet.</p>
@@ -321,7 +318,7 @@ export default function Account() {
       {tab === 'tickets' && (
         <div className="account-stack">
           {ticketsLoading ? (
-            <p className="muted">Loading your giveaway coupons...</p>
+            <CardsListSkeleton count={2} />
           ) : tickets.length === 0 ? (
             <div className="account-card">
               <p className="muted">
@@ -447,7 +444,7 @@ export default function Account() {
           )}
 
           {addrLoading ? (
-            <p className="muted">Loading addresses...</p>
+            <CardsListSkeleton count={2} />
           ) : addresses.length === 0 ? (
             <p className="muted">No saved addresses yet.</p>
           ) : (

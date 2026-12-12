@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../api/client'
 import { useStore } from '../context/StoreContext'
+import { CardsListSkeleton } from '../components/Skeletons'
 
 export default function TrackOrder() {
   const { money } = useStore()
@@ -69,6 +70,8 @@ export default function TrackOrder() {
       </form>
 
       {error && <div className="form-alert error">{error}</div>}
+
+      {loading && <CardsListSkeleton count={2} />}
 
       {searched && !loading && orders.length === 0 && !error && (
         <div className="account-card">

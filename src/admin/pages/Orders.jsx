@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../api/client'
 import { formatMoney } from '../../api/catalog'
+import { TableSkeleton } from '../../components/Skeletons'
 
 const VALID_TRANSITIONS = {
   pending: ['confirmed', 'processing', 'cancelled'],
@@ -240,7 +241,7 @@ export default function Orders() {
         </div>
 
         {loading ? (
-          <p className="muted">Loading orders...</p>
+          <TableSkeleton rows={6} cols={8} />
         ) : orders.length === 0 ? (
           <p className="muted">No orders match your filters.</p>
         ) : (

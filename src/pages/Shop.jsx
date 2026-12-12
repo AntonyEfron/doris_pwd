@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router-dom'
 import ProductCard from '../components/ProductCard'
 import { CloseIcon, FilterIcon } from '../components/Icons'
 import { useStore } from '../context/StoreContext'
+import { ProductGridSkeleton } from '../components/Skeletons'
+import { matchesCategory, matchesSearchQuery } from '../utils/search'
 
 const PAGE_SIZE = 12
 
@@ -14,13 +16,14 @@ const SORT_OPTIONS = [
 ]
 
 export default function Shop() {
-  const { audience, products, categoryNames, catalogLoading } = useStore()
+  const { audience, products, categoryNames, catalogLoading, catalogLive } = useStore()
   const [params, setParams] = useSearchParams()
   const [filterOpen, setFilterOpen] = useState(false)
 
   const rawCat = params.get('cat') || 'All'
   const cat = categoryNames.includes(rawCat) ? rawCat : 'All'
-  const q = (params.get('q') || '').toLowerCase()
+  const rawQuery = params.get('q') || ''
+  const q = rawQuery.trim().toLowerCase()
   const sort = params.get('sort') || 'featured'
   const minPrice = params.get('min') || ''
   const maxPrice = params.get('max') || ''
@@ -31,14 +34,8 @@ export default function Shop() {
   const maxVal = maxPrice !== '' ? Number(maxPrice) : null
 
   let list = products.filter((p) => {
-    const matchesCat =
-      cat === 'All' ||
-      p.category === cat ||
-      p.categorySlug === cat.toLowerCase() ||
-      p.tags.includes(cat) ||
-      p.tags.includes(cat.toLowerCase())
-    const matchesQuery =
-      !q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)
+    const matchesCat = matchesCategory(p, cat)
+    const matchesQuery = matchesSearchQuery(p, rawQuery)
     const matchesMin = minVal === null || Number.isNaN(minVal) || p.price >= minVal
     const matchesMax = maxVal === null || Number.isNaN(maxVal) || p.price <= maxVal
     const matchesStock = !inStockOnly || p.inStock
@@ -108,14 +105,25 @@ export default function Shop() {
       <div className="section-head">
         <h2>
           {q
-            ? `Results for “${params.get('q')}” (${contextLabel})`
+            ? `Results for “${rawQuery}” (${contextLabel})`
             : cat === 'All'
               ? `Shop ${contextLabel}`
               : `${contextLabel} · ${cat}`}
         </h2>
-        <span className="muted shop-count">
-          {list.length} {list.length === 1 ? 'item' : 'items'}
-        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {q && (
+            <button
+              type="button"
+              className="chip"
+              onClick={() => updateParam('q', '')}
+            >
+              Clear search ×
+            </button>
+          )}
+          <span className="muted shop-count">
+            {list.length} {list.length === 1 ? 'item' : 'items'}
+          </span>
+        </div>
       </div>
 
       <div className="chips">
@@ -130,8 +138,8 @@ export default function Shop() {
         ))}
       </div>
 
-      {catalogLoading && products.length === 0 ? (
-        <p className="muted">Loading catalog...</p>
+      {catalogLoading && (!catalogLive || products.length === 0) ? (
+        <ProductGridSkeleton count={6} />
       ) : (
         <div className="grid">
           {pagedList.map((p) => <ProductCard key={p.id} product={p} />)}

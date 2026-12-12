@@ -12,6 +12,7 @@ import Checkout from './pages/Checkout'
 import TrackOrder from './pages/TrackOrder'
 import InfoPage from './pages/InfoPage'
 import { useStore } from './context/StoreContext'
+import { AdminShellSkeleton } from './components/Skeletons'
 
 const AdminRoutes = lazy(() => import('./admin/AdminRoutes'))
 
@@ -56,7 +57,7 @@ export default function App() {
         <Route
           path="/admin/*"
           element={
-            <Suspense fallback={<div className="pad muted">Loading admin...</div>}>
+            <Suspense fallback={<AdminShellSkeleton />}>
               <AdminRoutes />
             </Suspense>
           }

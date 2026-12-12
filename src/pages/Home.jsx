@@ -5,9 +5,10 @@ import ProductArt from '../components/ProductArt'
 import GiveawayBanner from '../components/GiveawayBanner'
 import { ArrowUpRight } from '../components/Icons'
 import { useStore } from '../context/StoreContext'
+import { HomePageSkeleton } from '../components/Skeletons'
 
 export default function Home() {
-  const { audience, products, categories, categoryNames, catalogLive } = useStore()
+  const { audience, products, categories, categoryNames, catalogLive, catalogLoading } = useStore()
   const [tab, setTab] = useState('All')
 
   useEffect(() => {
@@ -76,6 +77,10 @@ export default function Home() {
       featured: idx === 0,
     }))
   }, [categoryCards, products])
+
+  if (catalogLoading && !catalogLive) {
+    return <HomePageSkeleton />
+  }
 
   return (
     <>
