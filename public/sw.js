@@ -1,4 +1,4 @@
-const CACHE = 'doris-v4'
+const CACHE = 'doris-v5'
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/logo.png', '/icons/icon-192.png']
 
 self.addEventListener('install', (e) => {

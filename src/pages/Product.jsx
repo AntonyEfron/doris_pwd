@@ -6,6 +6,7 @@ import { useStore } from '../context/StoreContext'
 import { apiFetch } from '../api/client'
 import { normalizeProduct } from '../api/catalog'
 import { ProductDetailSkeleton } from '../components/Skeletons'
+import { usePageMeta } from '../utils/seo'
 
 export default function Product() {
   const { id } = useParams()
@@ -40,6 +41,17 @@ export default function Product() {
   }, [id, cachedProduct])
 
   const product = liveProduct || cachedProduct
+
+  usePageMeta({
+    title: product ? `${product.name} — Doris Women’s Clothing Store` : 'Piece Not Found — Doris',
+    description: product?.description
+      ? `${product.description} Shop online at Doris by Sabi Christy or visit us in Kaloor, Kochi.`
+      : 'Shop timeless suits, fluid dresses & blazers at Doris Women’s Clothing Store, Kaloor, Kochi.',
+    path: `/product/${encodeURIComponent(product?.slug || product?.id || id)}`,
+    image: product?.images?.[0] || product?.image,
+    type: product ? 'product' : 'website',
+    noindex: !product && !loadingDetail,
+  })
 
   useEffect(() => {
     if (!product) return

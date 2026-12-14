@@ -1,6 +1,12 @@
 import { Link } from 'react-router-dom'
+import { usePageMeta } from '../utils/seo'
 
 export default function InfoPage() {
+  usePageMeta({
+    title: 'Shipping, Returns & Store Policies — Doris | Kaloor, Kochi',
+    description: 'Shipping timelines, 7-day returns, and giveaway coupon policies for Doris Women’s Clothing Store, Kaloor, Kochi.',
+    path: '/shipping',
+  })
   return (
     <section className="section account-page">
       <div className="section-head">

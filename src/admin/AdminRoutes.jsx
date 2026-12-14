@@ -9,8 +9,15 @@ import ProductForm from './pages/ProductForm'
 import Orders from './pages/Orders'
 import Giveaways from './pages/Giveaways'
 import Coupons from './pages/Coupons'
+import { usePageMeta } from '../utils/seo'
 
 export default function AdminRoutes() {
+  usePageMeta({
+    title: 'Admin — Doris',
+    description: 'Doris storefront administration.',
+    path: '/admin',
+    noindex: true,
+  })
   return (
     <Routes>
       <Route path="login" element={<AdminLogin />} />

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { apiFetch } from '../api/client'
 import { useStore } from '../context/StoreContext'
 import { CheckoutSummarySkeleton } from '../components/Skeletons'
+import { usePageMeta } from '../utils/seo'
 
 let razorpayScriptPromise = null
 
@@ -32,6 +33,12 @@ const PAYMENT_METHODS = [
 ]
 
 export default function Checkout() {
+  usePageMeta({
+    title: 'Checkout — Doris',
+    description: 'Complete your Doris Women’s Clothing Store order.',
+    path: '/checkout',
+    noindex: true,
+  })
   const { lines, subtotal, clearCart, refreshCatalog, money, audience, flash } = useStore()
   const [form, setForm] = useState({
     fullName: '',

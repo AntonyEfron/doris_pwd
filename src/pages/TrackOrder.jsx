@@ -3,8 +3,14 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../api/client'
 import { useStore } from '../context/StoreContext'
 import { CardsListSkeleton } from '../components/Skeletons'
+import { usePageMeta } from '../utils/seo'
 
 export default function TrackOrder() {
+  usePageMeta({
+    title: 'Track Order & Giveaway Coupons — Doris',
+    description: 'Track your Doris Women’s Clothing Store order status and view giveaway coupons.',
+    path: '/track',
+  })
   const { money } = useStore()
   const [params, setParams] = useSearchParams()
   const initialQ = params.get('q') || ''

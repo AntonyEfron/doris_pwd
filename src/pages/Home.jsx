@@ -6,10 +6,23 @@ import GiveawayBanner from '../components/GiveawayBanner'
 import { ArrowUpRight } from '../components/Icons'
 import { useStore } from '../context/StoreContext'
 import { HomePageSkeleton } from '../components/Skeletons'
+import { usePageMeta } from '../utils/seo'
 
 export default function Home() {
   const { audience, products, categories, categoryNames, catalogLive, catalogLoading } = useStore()
   const [tab, setTab] = useState('All')
+
+  usePageMeta({
+    title:
+      audience === 'men'
+        ? "Doris Men's Edit — Tailored Suits & Blazers by Sabi Christy | Kaloor, Kochi"
+        : "Doris — Women's Clothing Store & Designer Tailoring | Kaloor, Kochi",
+    description:
+      audience === 'men'
+        ? "Shop Doris Men's Edit by Sabi Christy: structured suits, linen blazers & tailored essentials online or near JLN Metro Station, Kaloor, Kochi."
+        : "Doris Women's Clothing Store by film costume designer & stylist Sabi Christy. Shop timeless suits, fluid dresses & blazers online or visit us near JLN Metro Station, Metro Pillar No. 559A, Kaloor, Kochi.",
+    path: '/',
+  })
 
   useEffect(() => {
     setTab('All')

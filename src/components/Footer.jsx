@@ -14,7 +14,13 @@ export default function Footer() {
           <Link to="/" className="brand" aria-label="Doris home">
             <img src="/logo.png" alt="Doris" />
           </Link>
-          <p className="muted">Timeless suits, fluid dresses, and quiet-luxury tailoring for men and women.</p>
+          <p className="muted">
+            Doris Women&apos;s Clothing Store by costume designer &amp; stylist Sabi Christy.
+            Timeless suits, fluid dresses, and quiet-luxury tailoring.
+          </p>
+          <p className="muted" style={{ fontSize: 12 }}>
+            Near JLN Metro Station, Metro Pillar No: 559A, Kaloor, Kochi - 682017
+          </p>
           <div style={{ marginTop: 14 }}>
             <Link to="/admin" className="admin-entry-link">
               {isAdmin ? 'Admin Panel →' : 'Admin Login →'}
@@ -36,6 +42,21 @@ export default function Footer() {
             <Link to="/checkout">Checkout</Link>
             <Link to="/shipping">Shipping &amp; Returns</Link>
             <Link to="/admin">Admin</Link>
+          </div>
+          <div>
+            <h4>Connect</h4>
+            <a href="https://www.instagram.com/doris_womens/" target="_blank" rel="noopener noreferrer">
+              Instagram (@doris_womens)
+            </a>
+            <a href="https://www.instagram.com/sabi_christy/" target="_blank" rel="noopener noreferrer">
+              Designer: Sabi Christy
+            </a>
+            <a href="https://www.youtube.com/@sabichristy" target="_blank" rel="noopener noreferrer">
+              YouTube (@sabichristy)
+            </a>
+            <a href="https://www.threads.net/@sabi_christy" target="_blank" rel="noopener noreferrer">
+              Threads (@sabi_christy)
+            </a>
           </div>
         </div>
       </div>

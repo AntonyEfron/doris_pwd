@@ -2,9 +2,16 @@ import { Link } from 'react-router-dom'
 import ProductCard from '../components/ProductCard'
 import { ProductGridSkeleton } from '../components/Skeletons'
 import { useStore } from '../context/StoreContext'
+import { usePageMeta } from '../utils/seo'
 
 export default function Wishlist() {
   const { wishlist, getProduct, catalogLoading, catalogLive } = useStore()
+  usePageMeta({
+    title: 'Saved Items — Doris Women’s Clothing Store',
+    description: 'Your saved suits, dresses, blazers, and accessories from Doris Women’s Clothing Store, Kaloor, Kochi.',
+    path: '/wishlist',
+    noindex: true,
+  })
   const items = wishlist.map(getProduct).filter(Boolean)
   return (
     <section className="section">

@@ -5,6 +5,7 @@ import { CloseIcon, FilterIcon } from '../components/Icons'
 import { useStore } from '../context/StoreContext'
 import { ProductGridSkeleton } from '../components/Skeletons'
 import { matchesCategory, matchesSearchQuery } from '../utils/search'
+import { usePageMeta } from '../utils/seo'
 
 const PAGE_SIZE = 12
 
@@ -99,6 +100,17 @@ export default function Shop() {
   }
 
   const contextLabel = audience === 'men' ? 'Men' : 'Women'
+
+  usePageMeta({
+    title: q
+      ? `Search "${rawQuery}" (${contextLabel}) — Doris`
+      : cat !== 'All'
+        ? `${contextLabel} ${cat} — Doris | Kaloor, Kochi`
+        : `Shop ${contextLabel}'s Collection — Doris | Kaloor, Kochi`,
+    description: `Browse ${contextLabel.toLowerCase()}'s ${cat === 'All' ? 'suits, dresses, blazers & accessories' : cat.toLowerCase()} at Doris Women's Clothing Store by Sabi Christy, Kaloor, Kochi.`,
+    path: cat !== 'All' ? `/shop?cat=${encodeURIComponent(cat)}` : '/shop',
+    noindex: Boolean(q),
+  })
 
   return (
     <section className="section">
