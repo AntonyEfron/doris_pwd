@@ -19,7 +19,7 @@ export default function Wishlist() {
       {catalogLoading && !catalogLive && wishlist.length > 0 ? (
         <ProductGridSkeleton count={Math.min(wishlist.length, 6)} />
       ) : items.length === 0 ? (
-        <p className="muted">Nothing saved yet. <Link to="/shop" className="link">Browse the edit</Link></p>
+        <p className="muted">Nothing saved yet. <Link to="/shop" className="link">Browse the collection</Link></p>
       ) : (
         <div className="grid">{items.map((p) => <ProductCard key={p.id} product={p} />)}</div>
       )}

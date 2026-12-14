@@ -56,7 +56,7 @@ export default function GiveawayBanner() {
               `Every delivered order of ${money(campaign.minOrderAmount)} or more (incl. tax) earns 1 giveaway coupon.`}
           </p>
         </div>
-        <Link to="/track" className="btn btn-sm">
+        <Link to="/track" className="btn btn-sm btn-ivory">
           Track Coupons
         </Link>
       </div>

@@ -150,6 +150,29 @@ export default function Shop() {
         ))}
       </div>
 
+      <div className="shop-toolbar">
+        <select
+          className="select"
+          aria-label="Sort products"
+          value={sort}
+          onChange={(e) => updateParam('sort', e.target.value)}
+        >
+          {SORT_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>{o.label}</option>
+          ))}
+        </select>
+        <div className="shop-toolbar-actions">
+          <button
+            type="button"
+            className="chip"
+            onClick={() => setFilterOpen(true)}
+          >
+            <FilterIcon width={14} height={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 6 }} />
+            Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+          </button>
+        </div>
+      </div>
+
       {catalogLoading && (!catalogLive || products.length === 0) ? (
         <ProductGridSkeleton count={6} />
       ) : (

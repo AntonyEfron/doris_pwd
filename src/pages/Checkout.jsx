@@ -204,7 +204,7 @@ export default function Checkout() {
           subtotal: String(rzpPricing?.subtotal ?? subtotal),
         },
         theme: {
-          color: audience === 'men' ? '#1d4ed8' : '#e11d48',
+          color: audience === 'men' ? '#121417' : '#161412',
         },
         modal: {
           ondismiss: () => {
@@ -281,7 +281,7 @@ export default function Checkout() {
     return (
       <section className="section center">
         <h2>Your bag is empty</h2>
-        <Link to="/shop" className="btn">Shop the edit</Link>
+        <Link to="/shop" className="btn">Shop the collection</Link>
       </section>
     )
   }

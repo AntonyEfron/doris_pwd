@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { CloseIcon, SearchIcon } from './Icons'
+import { ArrowUpRight, CloseIcon, SearchIcon } from './Icons'
 import ProductArt from './ProductArt'
 import { useStore } from '../context/StoreContext'
 import { getSearchSuggestions } from '../utils/search'
@@ -11,7 +11,6 @@ export default function HomeSearchBar({ open, onClose }) {
 
   const [query, setQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('All')
-  const [dropdownOpen, setDropdownOpen] = useState(true)
 
   const inputRef = useRef(null)
 
@@ -21,10 +20,9 @@ export default function HomeSearchBar({ open, onClose }) {
 
   useEffect(() => {
     if (!open) return
-    setDropdownOpen(true)
     const timer = setTimeout(() => {
       inputRef.current?.focus()
-    }, 30)
+    }, 40)
     return () => clearTimeout(timer)
   }, [open])
 
@@ -32,16 +30,12 @@ export default function HomeSearchBar({ open, onClose }) {
     if (!open) return
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
-        if (dropdownOpen) {
-          setDropdownOpen(false)
-        } else {
-          onClose?.()
-        }
+        onClose?.()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, dropdownOpen, onClose])
+  }, [open, onClose])
 
   const suggestions = useMemo(
     () =>
@@ -62,7 +56,6 @@ export default function HomeSearchBar({ open, onClose }) {
     if (nextCat && nextCat !== 'All') params.set('cat', nextCat)
     if (cleanQ) params.set('q', cleanQ)
     const search = params.toString()
-    setDropdownOpen(false)
     onClose?.()
     navigate(search ? `/shop?${search}` : '/shop')
   }
@@ -71,7 +64,6 @@ export default function HomeSearchBar({ open, onClose }) {
     e.preventDefault()
     if (!query.trim() && selectedCategory === 'All') {
       inputRef.current?.focus()
-      setDropdownOpen(true)
       return
     }
     navigateToShop(query, selectedCategory)
@@ -82,15 +74,9 @@ export default function HomeSearchBar({ open, onClose }) {
     navigateToShop(keyword, selectedCategory)
   }
 
-  const handleCategoryClick = (catName) => {
-    setSelectedCategory(catName)
-    navigateToShop(query, catName)
-  }
-
   const handleClose = () => {
     setQuery('')
     setSelectedCategory('All')
-    setDropdownOpen(false)
     onClose?.()
   }
 
@@ -101,136 +87,101 @@ export default function HomeSearchBar({ open, onClose }) {
     suggestions.products.length > 0
 
   return (
-    <div className="home-search-panel">
-      <form
-        className="home-search-form"
-        onSubmit={handleSubmit}
-        role="search"
-        aria-label="Search products by category and keyword"
-      >
-        <label className="home-search-cat">
-          <span className="sr-only">Category</span>
-          <select
-            value={selectedCategory}
-            onChange={(e) => {
-              setSelectedCategory(e.target.value)
-              setDropdownOpen(true)
-            }}
-            aria-label="Filter search by category"
+    <div
+      className="search-studio"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Search Doris catalog"
+    >
+      <div className="search-studio-inner">
+        <div className="search-studio-top">
+          <span className="eyebrow">
+            Search · {audience === 'men' ? "Men's Collection" : "Women's Collection"}
+          </span>
+          <button
+            type="button"
+            className="search-studio-close"
+            onClick={handleClose}
+            aria-label="Close search"
           >
-            {categoryNames.map((c) => (
-              <option key={c} value={c}>
-                {c === 'All' ? 'All Categories' : c}
-              </option>
-            ))}
-          </select>
-        </label>
+            <span>Close</span>
+            <CloseIcon width={16} height={16} />
+          </button>
+        </div>
 
-        <div className="home-search-input-wrap">
-          <SearchIcon
-            width={17}
-            height={17}
-            className="home-search-leading-icon"
-            aria-hidden="true"
-          />
+        <form className="search-studio-form" onSubmit={handleSubmit} role="search">
+          <SearchIcon width={19} height={19} className="search-studio-icon" aria-hidden="true" />
           <input
             ref={inputRef}
             type="search"
             value={query}
-            onFocus={() => setDropdownOpen(true)}
-            onChange={(e) => {
-              setQuery(e.target.value)
-              setDropdownOpen(true)
-            }}
-            placeholder="Type a category or keyword (e.g. linen, suit, blazer)..."
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search suits, blazers, linen dresses..."
             aria-label="Search by category or keyword"
             autoComplete="off"
           />
           {hasQuery && (
             <button
               type="button"
-              className="home-search-clear"
+              className="search-studio-clear"
               onClick={() => {
                 setQuery('')
-                setDropdownOpen(true)
                 inputRef.current?.focus()
               }}
-              aria-label="Clear search query"
             >
-              <CloseIcon width={14} height={14} />
+              Clear
             </button>
           )}
+        </form>
+
+        <div className="search-studio-scopes" role="tablist" aria-label="Scope search by category">
+          {categoryNames.map((catName) => (
+            <button
+              key={catName}
+              type="button"
+              role="tab"
+              aria-selected={selectedCategory === catName}
+              className={`chip ${selectedCategory === catName ? 'active' : ''}`}
+              onClick={() => setSelectedCategory(catName)}
+            >
+              {catName}
+            </button>
+          ))}
         </div>
 
-        <button type="submit" className="btn btn-sm home-search-submit">
-          Search
-        </button>
-        <button
-          type="button"
-          className="icon-btn home-search-close"
-          onClick={handleClose}
-          aria-label="Close search bar"
-          title="Close search"
-        >
-          <CloseIcon width={16} height={16} />
-        </button>
-      </form>
-
-      {dropdownOpen && (
-        <div className="home-search-dropdown" role="region" aria-label="Search suggestions">
+        <div className="search-studio-body">
           {!hasAnySuggestion ? (
-            <div className="home-search-empty">
+            <div className="search-studio-empty">
               <p className="muted">
-                No matching categories, keywords, or pieces for &ldquo;{query.trim()}&rdquo;.
+                No matching pieces found for &ldquo;{query.trim()}&rdquo;.
               </p>
               {selectedCategory !== 'All' && (
                 <button
                   type="button"
-                  className="chip"
+                  className="btn btn-sm"
                   onClick={() => setSelectedCategory('All')}
                 >
-                  Search in All Categories
+                  Search across All Categories
                 </button>
               )}
             </div>
           ) : (
             <>
-              {suggestions.categories.length > 0 && (
-                <div className="home-search-group">
-                  <span className="home-search-label">
-                    {hasQuery ? 'Matching Categories' : 'Categories'}
-                  </span>
-                  <div className="home-search-chips">
-                    {suggestions.categories.map(({ name, count }) => (
-                      <button
-                        key={name}
-                        type="button"
-                        className={`home-suggest-chip cat ${selectedCategory === name ? 'active' : ''}`}
-                        onClick={() => handleCategoryClick(name)}
-                      >
-                        <span>{name}</span>
-                        <small>{count}</small>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
               {suggestions.keywords.length > 0 && (
-                <div className="home-search-group">
-                  <span className="home-search-label">
-                    {hasQuery ? 'Suggested Keywords' : 'Popular Keywords'}
+                <div className="search-studio-section">
+                  <span className="search-studio-label">
+                    {hasQuery ? 'Suggested Keywords' : 'Trending Searches'}
                   </span>
-                  <div className="home-search-chips">
+                  <div className="search-studio-tags">
                     {suggestions.keywords.map((kw) => (
                       <button
                         key={kw}
                         type="button"
-                        className="home-suggest-chip"
+                        className="search-tag-pill"
                         onClick={() => handleKeywordClick(kw)}
                       >
-                        <SearchIcon width={12} height={12} aria-hidden="true" />
                         <span>{kw}</span>
+                        <ArrowUpRight width={13} height={13} aria-hidden="true" />
                       </button>
                     ))}
                   </div>
@@ -238,38 +189,33 @@ export default function HomeSearchBar({ open, onClose }) {
               )}
 
               {suggestions.products.length > 0 && (
-                <div className="home-search-group">
-                  <div className="home-search-group-head">
-                    <span className="home-search-label">Matching Pieces</span>
+                <div className="search-studio-section">
+                  <div className="search-studio-head">
+                    <span className="search-studio-label">
+                      {hasQuery ? 'Matching Pieces' : 'Curated Pieces'}
+                    </span>
                     <button
                       type="button"
-                      className="link home-search-view-all"
+                      className="link"
                       onClick={() => navigateToShop(query, selectedCategory)}
                     >
-                      View all results
+                      View all ↗
                     </button>
                   </div>
-                  <div className="home-search-results">
+                  <div className="search-studio-grid">
                     {suggestions.products.map((product) => (
                       <Link
                         key={product.id}
                         to={`/product/${product.id}`}
-                        className="home-search-item"
-                        onClick={() => {
-                          setDropdownOpen(false)
-                          onClose?.()
-                        }}
+                        className="search-studio-card"
+                        onClick={handleClose}
                       >
-                        <div className="home-search-thumb">
+                        <div className="search-studio-thumb">
                           <ProductArt product={product} />
                         </div>
-                        <div className="home-search-item-meta">
-                          <strong>{product.name}</strong>
-                          <span>{product.category}</span>
-                        </div>
-                        <span className="home-search-item-price">
-                          {money(product.price)}
-                        </span>
+                        <span className="card-cat">{product.category}</span>
+                        <strong className="search-studio-card-title">{product.name}</strong>
+                        <span className="card-price">{money(product.price, product.currency)}</span>
                       </Link>
                     ))}
                   </div>
@@ -278,7 +224,24 @@ export default function HomeSearchBar({ open, onClose }) {
             </>
           )}
         </div>
-      )}
+
+        {(hasQuery || selectedCategory !== 'All') && (
+          <div className="search-studio-foot">
+            <button
+              type="button"
+              className="btn wide"
+              onClick={() => navigateToShop(query, selectedCategory)}
+            >
+              <span>
+                {hasQuery
+                  ? `View results for “${query.trim()}”`
+                  : `Browse ${selectedCategory}`}
+              </span>
+              <ArrowUpRight width={16} height={16} />
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

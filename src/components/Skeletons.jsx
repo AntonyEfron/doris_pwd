@@ -25,35 +25,7 @@ export function ProductGridSkeleton({ count = 6 }) {
 export function HomePageSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading storefront">
-      <section className="hero-bento">
-        <div className="hero">
-          <div className="hero-copy">
-            <div style={{ display: 'grid', gap: 12 }}>
-              <Skeleton className="sk-title" style={{ width: '78%', height: 36 }} />
-              <Skeleton className="sk-title" style={{ width: '62%', height: 36 }} />
-              <Skeleton className="sk-line" style={{ width: '88%', marginTop: 8 }} />
-              <Skeleton className="sk-line" style={{ width: '70%' }} />
-              <Skeleton className="sk-btn" style={{ width: 156, marginTop: 12 }} />
-            </div>
-            <div className="hero-proof">
-              <div style={{ display: 'grid', gap: 8, flex: 1 }}>
-                <Skeleton className="sk-title" style={{ width: 90 }} />
-                <Skeleton className="sk-line" style={{ width: '80%' }} />
-              </div>
-            </div>
-          </div>
-          <Skeleton className="sk-hero-art" />
-        </div>
-
-        <div className="hero-strip">
-          <Skeleton className="sk-strip" />
-          <Skeleton className="sk-strip" />
-          <div className="strip-cta">
-            <Skeleton className="sk-title" style={{ width: '60%' }} />
-            <Skeleton className="sk-btn" style={{ width: 120, height: 38 }} />
-          </div>
-        </div>
-      </section>
+      <Skeleton className="sk-hero-carousel" />
 
       <section className="section">
         <div className="section-head">

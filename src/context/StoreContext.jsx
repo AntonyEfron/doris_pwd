@@ -53,6 +53,7 @@ export function StoreProvider({ children }) {
 
   const [allProducts, setAllProducts] = useState(STATIC_PRODUCTS)
   const [allCategories, setAllCategories] = useState([])
+  const [heroBanners, setHeroBanners] = useState([])
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [catalogLive, setCatalogLive] = useState(false)
 
@@ -83,9 +84,10 @@ export function StoreProvider({ children }) {
   const refreshCatalog = useCallback(async () => {
     setCatalogLoading(true)
     try {
-      const [catRes, prodRes] = await Promise.all([
+      const [catRes, prodRes, bannerRes] = await Promise.all([
         apiFetch('/categories?isActive=true&limit=100'),
         apiFetch('/products?limit=100'),
+        apiFetch('/banners?activeOnly=true&position=hero&limit=6').catch(() => null),
       ])
       const liveCats = Array.isArray(catRes?.data)
         ? catRes.data.map(normalizeCategory).filter(Boolean)
@@ -93,9 +95,11 @@ export function StoreProvider({ children }) {
       const liveProds = Array.isArray(prodRes?.data)
         ? prodRes.data.map(normalizeProduct).filter(Boolean)
         : []
+      const liveBanners = Array.isArray(bannerRes?.data) ? bannerRes.data : []
 
       setAllCategories(liveCats)
       setAllProducts(liveProds)
+      setHeroBanners(liveBanners)
       setCatalogLive(true)
     } catch {
       setCatalogLive(false)
@@ -268,6 +272,7 @@ export function StoreProvider({ children }) {
     allProducts,
     categories,
     allCategories,
+    heroBanners,
     categoryNames,
     catalogLoading,
     catalogLive,

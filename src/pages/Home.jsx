@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import ProductCard from '../components/ProductCard'
 import ProductArt from '../components/ProductArt'
 import GiveawayBanner from '../components/GiveawayBanner'
+import HeroCarousel from '../components/HeroCarousel'
 import { ArrowUpRight } from '../components/Icons'
 import { useStore } from '../context/StoreContext'
 import { HomePageSkeleton } from '../components/Skeletons'
@@ -15,11 +16,11 @@ export default function Home() {
   usePageMeta({
     title:
       audience === 'men'
-        ? "Doris Men's Edit — Tailored Suits & Blazers by Sabi Christy | Kaloor, Kochi"
+        ? "Doris Men's Collection — Tailored Suits & Blazers by Sabi Christy | Kaloor, Kochi"
         : "Doris — Women's Clothing Store & Designer Tailoring | Kaloor, Kochi",
     description:
       audience === 'men'
-        ? "Shop Doris Men's Edit by Sabi Christy: structured suits, linen blazers & tailored essentials online or near JLN Metro Station, Kaloor, Kochi."
+        ? "Shop Doris Men's Collection by Sabi Christy: structured suits, linen blazers & tailored essentials online or near JLN Metro Station, Kaloor, Kochi."
         : "Doris Women's Clothing Store by film costume designer & stylist Sabi Christy. Shop timeless suits, fluid dresses & blazers online or visit us near JLN Metro Station, Metro Pillar No. 559A, Kaloor, Kochi.",
     path: '/',
   })
@@ -48,11 +49,8 @@ export default function Home() {
   }, [products])
 
   const hero = featuredProducts[0] || products[0]
-  const stripLeft = featuredProducts[1] || products[1] || hero
-  const stripMid = featuredProducts[2] || products[2] || hero
-  const promoLeft = products[3] || stripLeft || hero
-  const promoRight = products[4] || stripMid || hero
-  const proofItems = products.slice(0, 4)
+  const promoLeft = products[3] || featuredProducts[1] || hero
+  const promoRight = products[4] || featuredProducts[2] || hero
 
   const categoryCards = useMemo(() => {
     if (catalogLive && categories.length > 0) {
@@ -97,83 +95,31 @@ export default function Home() {
 
   return (
     <>
-      <section className="hero-bento">
-        <div className="hero">
-          <div className="hero-copy">
-            <div>
-              <h1>
-                {audience === 'men' ? (
-                  <>Sharp Tailoring.<br />The Men&apos;s Doris Edit.</>
-                ) : (
-                  <>Unleash Your Style.<br />The Women&apos;s Doris Edit.</>
-                )}
-              </h1>
-              <p>
-                {audience === 'men'
-                  ? 'Structured suits, breathable linen blazers, and crisp everyday essentials cut for modern polish.'
-                  : 'Discover timeless suits and fluid dresses crafted with effortless silhouettes for everyday polish.'}
-              </p>
-              <Link to="/shop" className="cta-pair">
-                <span className="btn">
-                  {audience === 'men' ? 'Shop Men' : 'Shop Women'}
-                </span>
-                <span className="cta-circle" aria-hidden="true"><ArrowUpRight width={18} height={18} /></span>
-              </Link>
-            </div>
+      <HeroCarousel />
 
-            <div className="hero-proof">
-              <div>
-                <strong>12,000+</strong>
-                <p>
-                  {audience === 'men'
-                    ? 'Reviews from clients wearing our structured suits and tailored blazers.'
-                    : 'Real reviews from happy clients wearing our tailored suits and evening pieces.'}
-                </p>
-              </div>
-              <div className="avatars" aria-hidden="true">
-                {proofItems.map((p) =>
-                  p?.image ? <img key={p.id} src={p.image} alt="" /> : null
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="hero-art">
-            <ProductArt product={hero} />
-          </div>
-        </div>
-
-        <div className="hero-strip">
-          {stripLeft && (
-            <Link to={`/product/${stripLeft.id}`} className="strip-photo">
-              <ProductArt product={stripLeft} />
-            </Link>
-          )}
-          {stripMid && (
-            <Link to={`/product/${stripMid.id}`} className="strip-photo">
-              <ProductArt product={stripMid} />
-            </Link>
-          )}
-          <div className="strip-cta">
-            <h3>
-              {audience === 'men' ? (
-                <>Tailored looks<br />for every occasion</>
-              ) : (
-                <>Models wearing<br />full outfits</>
-              )}
-            </h3>
-            <Link to="/shop" className="btn btn-sm">Explore more</Link>
-          </div>
-        </div>
-      </section>
-
-      <GiveawayBanner />
+      <div className="atelier-strip" aria-label="Atelier highlights">
+        <span className="atelier-strip-item">
+          <i className="atelier-strip-dot" aria-hidden="true" />
+          Curated by Sabi Christy
+        </span>
+        <span className="atelier-strip-item">
+          <i className="atelier-strip-dot" aria-hidden="true" />
+          12,000+ Tailored Looks
+        </span>
+        <span className="atelier-strip-item">
+          <i className="atelier-strip-dot" aria-hidden="true" />
+          Atelier: Kaloor, Kochi · Pan-India Delivery
+        </span>
+      </div>
 
       {categoryCards.length > 0 && (
         <section className="section">
           <div className="section-head">
-            <h2>{audience === 'men' ? "Men's Categories" : "Women's Categories"}</h2>
-            <Link to="/shop" className="link">Browse all</Link>
+            <div>
+              <span className="eyebrow">Explore</span>
+              <h2>{audience === 'men' ? "Men's Categories" : "Women's Categories"}</h2>
+            </div>
+            <Link to="/shop" className="link">View all</Link>
           </div>
           <div className="cat-grid">
             {categoryCards.map(({ cat, title, product, image, count }) => (
@@ -185,7 +131,7 @@ export default function Home() {
                 )}
                 <div className="cat-overlay">
                   <strong>{title}</strong>
-                  <span>{count} {count === 1 ? 'item' : 'items'}</span>
+                  <span>{count} {count === 1 ? 'piece' : 'pieces'} ↗</span>
                 </div>
               </Link>
             ))}
@@ -196,13 +142,20 @@ export default function Home() {
       <section className="section">
         <div className="section-head centered">
           <div>
+            <span className="eyebrow">Curated Arrivals</span>
             <h2>{audience === 'men' ? "Men's Collection" : "Women's Collection"}</h2>
-            <p className="muted">Recently added pieces from the new edit</p>
+            <p className="muted">Recently added silhouettes crafted for effortless polish</p>
           </div>
         </div>
         <div className="chips centered" role="tablist">
           {categoryNames.map((c) => (
-            <button key={c} role="tab" aria-selected={tab === c} className={`chip ${tab === c ? 'active' : ''}`} onClick={() => setTab(c)}>
+            <button
+              key={c}
+              role="tab"
+              aria-selected={tab === c}
+              className={`chip ${tab === c ? 'active' : ''}`}
+              onClick={() => setTab(c)}
+            >
               {c}
             </button>
           ))}
@@ -217,19 +170,21 @@ export default function Home() {
         </div>
       </section>
 
+      <GiveawayBanner />
+
       <section className="promo">
         <div className="promo-media left"><ProductArt product={promoLeft} /></div>
         <div className="promo-copy">
-          <span className="eyebrow">Season offer</span>
-          <h2>Get 50% Off</h2>
+          <span className="eyebrow">Season Offer</span>
+          <h2>Up to 50% Off</h2>
           <p>
             {audience === 'men'
-              ? 'On selected tailored suits and blazers from the men’s edit.'
-              : 'On selected tailored pieces from the winter edit.'}
+              ? 'On selected tailored suits and linen blazers from the men’s collection.'
+              : 'On selected tailored suits and fluid silhouettes from the season drop.'}
           </p>
-          <Link to="/shop" className="cta-pair">
-            <span className="btn">Shop Now</span>
-            <span className="cta-circle" aria-hidden="true"><ArrowUpRight width={18} height={18} /></span>
+          <Link to="/shop" className="btn btn-sm btn-ivory">
+            <span>Shop the Offer</span>
+            <ArrowUpRight width={15} height={15} />
           </Link>
         </div>
         <div className="promo-media right"><ProductArt product={promoRight} /></div>
@@ -239,7 +194,8 @@ export default function Home() {
         <section className="section">
           <div className="section-head centered">
             <div>
-              <h2>Featured {audience === 'men' ? "Men's" : "Women's"} Edits</h2>
+              <span className="eyebrow">Lookbook</span>
+              <h2>Featured {audience === 'men' ? "Men's" : "Women's"} Drops</h2>
               <p className="muted">Curated silhouettes across tailoring, dresses, and essentials</p>
             </div>
           </div>
@@ -253,7 +209,9 @@ export default function Home() {
                 <ProductArt product={product} />
                 <div className="collection-bar">
                   <span className="collection-pill">{label}</span>
-                  <span className="collection-arrow" aria-hidden="true"><ArrowUpRight width={16} height={16} /></span>
+                  <span className="collection-arrow" aria-hidden="true">
+                    <ArrowUpRight width={16} height={16} />
+                  </span>
                 </div>
               </Link>
             ))}

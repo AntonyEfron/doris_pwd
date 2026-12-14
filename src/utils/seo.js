@@ -7,9 +7,10 @@ export const DEFAULT_DESCRIPTION =
 export const DEFAULT_IMAGE = `${SITE_URL}/images/classic-white-suit.jpg`
 
 function toAbsoluteUrl(pathOrUrl, fallback = DEFAULT_IMAGE) {
-  if (!pathOrUrl) return fallback
-  if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl
-  const normalized = pathOrUrl.startsWith('/') ? pathOrUrl : `/${pathOrUrl}`
+  const raw = typeof pathOrUrl === 'object' && pathOrUrl !== null ? pathOrUrl.url : pathOrUrl
+  if (!raw || typeof raw !== 'string') return fallback
+  if (/^https?:\/\//i.test(raw)) return raw
+  const normalized = raw.startsWith('/') ? raw : `/${raw}`
   return `${SITE_URL}${normalized}`
 }
 

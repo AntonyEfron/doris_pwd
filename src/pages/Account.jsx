@@ -252,7 +252,7 @@ export default function Account() {
             <div className="account-card">
               <p className="muted">You haven&apos;t placed any orders yet.</p>
               <div>
-                <Link to="/shop" className="btn btn-sm">Browse the edit</Link>
+                <Link to="/shop" className="btn btn-sm">Browse the collection</Link>
               </div>
             </div>
           ) : (

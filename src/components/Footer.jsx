@@ -22,7 +22,7 @@ export default function Footer() {
             Near JLN Metro Station, Metro Pillar No: 559A, Kaloor, Kochi - 682017
           </p>
           <div style={{ marginTop: 14 }}>
-            <Link to="/admin" className="admin-entry-link">
+            <Link to="/admin" className="link">
               {isAdmin ? 'Admin Panel →' : 'Admin Login →'}
             </Link>
           </div>
