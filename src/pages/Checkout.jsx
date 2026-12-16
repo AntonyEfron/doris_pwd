@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { apiFetch } from '../api/client'
 import { useStore } from '../context/StoreContext'
 import { CheckoutSummarySkeleton } from '../components/Skeletons'
+import { BagIcon, ChevronRight } from '../components/Icons'
 import { usePageMeta } from '../utils/seo'
 
 let razorpayScriptPromise = null
@@ -28,8 +29,16 @@ function loadRazorpayScript() {
 }
 
 const PAYMENT_METHODS = [
-  { id: 'razorpay', label: 'Pay Online (Razorpay · UPI / Card / Netbanking)' },
-  { id: 'cod', label: 'Cash on Delivery (COD)' },
+  {
+    id: 'razorpay',
+    label: 'Pay Online',
+    sub: 'UPI, Cards, Netbanking & Wallets via Razorpay',
+  },
+  {
+    id: 'cod',
+    label: 'Cash on Delivery',
+    sub: 'Pay in cash or UPI at your doorstep',
+  },
 ]
 
 export default function Checkout() {
@@ -61,6 +70,7 @@ export default function Checkout() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [createdOrder, setCreatedOrder] = useState(null)
+  const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -253,25 +263,30 @@ export default function Checkout() {
 
   if (createdOrder) {
     return (
-      <section className="section center">
-        <h2>Thank you, {createdOrder.shippingAddress?.fullName}</h2>
-        <p className="muted">
-          Order <strong>{createdOrder.orderNumber}</strong> is {createdOrder.status} (
-          <strong>{money(createdOrder.pricing?.total)}</strong>).
-        </p>
-        {createdOrder.payment?.razorpayPaymentId && (
-          <p className="muted" style={{ fontSize: 13 }}>
-            Razorpay Payment ID: {createdOrder.payment.razorpayPaymentId}
+      <section className="section checkout-confirm">
+        <div className="checkout-confirm-card">
+          <span className="eyebrow">Order Confirmed</span>
+          <h2>Thank you, {createdOrder.shippingAddress?.fullName}</h2>
+          <p className="muted">
+            Order <strong>{createdOrder.orderNumber}</strong> is{' '}
+            <strong>{createdOrder.status}</strong> (
+            <strong>{money(createdOrder.pricing?.total)}</strong>).
           </p>
-        )}
-        <p className="muted" style={{ fontSize: 13 }}>
-          Save your order number <strong>{createdOrder.orderNumber}</strong> or phone number to track your order and view your giveaway coupon once delivered.
-        </p>
-        <div className="account-head-actions">
-          <Link to={`/track?q=${encodeURIComponent(createdOrder.orderNumber)}`} className="btn">
-            Track Order
-          </Link>
-          <Link to="/shop" className="chip">Continue shopping</Link>
+          {createdOrder.payment?.razorpayPaymentId && (
+            <p className="muted checkout-confirm-meta">
+              Razorpay Payment ID: {createdOrder.payment.razorpayPaymentId}
+            </p>
+          )}
+          <p className="muted checkout-confirm-meta">
+            Save your order number <strong>{createdOrder.orderNumber}</strong> or phone number to
+            track your delivery and view your giveaway coupon once delivered.
+          </p>
+          <div className="account-head-actions" style={{ justifyContent: 'center' }}>
+            <Link to={`/track?q=${encodeURIComponent(createdOrder.orderNumber)}`} className="btn">
+              Track Order
+            </Link>
+            <Link to="/shop" className="chip">Continue shopping</Link>
+          </div>
         </div>
       </section>
     )
@@ -296,164 +311,300 @@ export default function Checkout() {
     total: subtotal + fallbackShipping + fallbackTax,
   }
 
-  return (
-    <section className="section checkout">
-      <form onSubmit={handleSubmit} className="form">
-        <h2>Delivery &amp; Payment</h2>
-        {error && <div className="form-alert error">{error}</div>}
+  const totalItems = lines.reduce((n, l) => n + l.qty, 0)
 
-        <div className="two">
-          <input
-            placeholder="Full name"
-            value={form.fullName}
-            onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))}
-            required
-            autoComplete="name"
-          />
-          <input
-            type="tel"
-            placeholder="Phone number"
-            value={form.phone}
-            onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
-            required
-            autoComplete="tel"
-          />
-        </div>
-        <input
-          type="email"
-          placeholder="Email (for order updates)"
-          value={form.email}
-          onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-          autoComplete="email"
-        />
-        <input
-          placeholder="Address line 1"
-          value={form.line1}
-          onChange={(e) => setForm((f) => ({ ...f, line1: e.target.value }))}
-          required
-          autoComplete="street-address"
-        />
-        <input
-          placeholder="Address line 2 (optional)"
-          value={form.line2}
-          onChange={(e) => setForm((f) => ({ ...f, line2: e.target.value }))}
-        />
-        <div className="two">
-          <input
-            placeholder="City"
-            value={form.city}
-            onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
-            required
-          />
-          <input
-            placeholder="State"
-            value={form.state}
-            onChange={(e) => setForm((f) => ({ ...f, state: e.target.value }))}
-            required
-          />
-        </div>
-        <div className="two">
-          <input
-            placeholder="Postal code"
-            value={form.postalCode}
-            onChange={(e) => setForm((f) => ({ ...f, postalCode: e.target.value }))}
-            required
-          />
-          <input
-            placeholder="Country"
-            value={form.country}
-            onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))}
-            required
-          />
-        </div>
-
-        <h3 style={{ marginTop: 8 }}>Payment Method</h3>
-        <div className="payment-grid">
-          {PAYMENT_METHODS.map((pm) => (
-            <label
-              key={pm.id}
-              className={`addr-option ${paymentMethod === pm.id ? 'selected' : ''}`}
-            >
-              <input
-                type="radio"
-                name="paymentMethod"
-                value={pm.id}
-                checked={paymentMethod === pm.id}
-                onChange={() => setPaymentMethod(pm.id)}
-              />
-              <span>{pm.label}</span>
-            </label>
-          ))}
-        </div>
-
-        <input
-          placeholder="Order note (optional)"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          maxLength={300}
-        />
-
-        <button className="btn wide" type="submit" disabled={submitting}>
-          {submitting
-            ? paymentMethod === 'razorpay'
-              ? 'Opening Razorpay...'
-              : 'Placing order...'
-            : paymentMethod === 'razorpay'
-              ? `Pay with Razorpay · ${money(displayPricing.total)}`
-              : `Place COD order · ${money(displayPricing.total)}`}
-        </button>
-      </form>
-
-      <aside className="summary">
-        <h3>Summary</h3>
+  const summaryBody = (
+    <>
+      <div className="summary-items">
         {lines.map((l) => (
-          <div className="row" key={`${l.id}-${l.size}-${l.variantId || ''}`}>
-            <span>{l.product.name} · {l.size} × {l.qty}</span>
-            <span>{money(l.unitPrice * l.qty, l.product.currency)}</span>
+          <div className="summary-item" key={`${l.id}-${l.size}-${l.variantId || ''}`}>
+            <div className="summary-item-thumb">
+              {l.product.image && <img src={l.product.image} alt={l.product.name} loading="lazy" />}
+              <span className="summary-item-qty">{l.qty}</span>
+            </div>
+            <div className="summary-item-info">
+              <strong>{l.product.name}</strong>
+              <span className="muted">Size: {l.size}</span>
+            </div>
+            <span className="summary-item-price tabular">
+              {money(l.unitPrice * l.qty, l.product.currency)}
+            </span>
           </div>
         ))}
+      </div>
 
-        <div className="coupon-box">
-          {appliedCoupon ? (
-            <div className="row" style={{ alignItems: 'center' }}>
-              <span className="muted">Coupon: <strong>{appliedCoupon.code}</strong></span>
-              <button
-                type="button"
-                className="link"
-                onClick={() => { setAppliedCoupon(null); flash?.('Coupon removed') }}
-              >
-                Remove
-              </button>
-            </div>
-          ) : (
-            <form onSubmit={handleApplyCoupon} className="coupon-form">
-              <input
-                type="text"
-                placeholder="Promo code"
-                value={couponInput}
-                onChange={(e) => setCouponInput(e.target.value)}
-              />
-              <button type="submit" className="chip" disabled={couponBusy}>
-                Apply
-              </button>
-            </form>
-          )}
-        </div>
-
-        {pricingLoading && !pricing ? (
-          <CheckoutSummarySkeleton />
+      <div className="coupon-box">
+        {appliedCoupon ? (
+          <div className="row" style={{ alignItems: 'center' }}>
+            <span className="muted">Coupon: <strong>{appliedCoupon.code}</strong></span>
+            <button
+              type="button"
+              className="link"
+              onClick={() => { setAppliedCoupon(null); flash?.('Coupon removed') }}
+            >
+              Remove
+            </button>
+          </div>
         ) : (
-          <>
-            <div className="row"><span>Subtotal</span><span>{money(displayPricing.subtotal)}</span></div>
-            {displayPricing.discount > 0 && (
-              <div className="row"><span>Discount</span><span>−{money(displayPricing.discount)}</span></div>
-            )}
-            <div className="row"><span>Shipping</span><span>{displayPricing.shipping ? money(displayPricing.shipping) : 'Free'}</span></div>
-            <div className="row"><span>Tax (incl. in total)</span><span>{money(displayPricing.tax)}</span></div>
-            <div className="row total"><strong>Total</strong><strong>{money(displayPricing.total)}</strong></div>
-          </>
+          <form onSubmit={handleApplyCoupon} className="coupon-form">
+            <input
+              type="text"
+              placeholder="Promo code"
+              value={couponInput}
+              onChange={(e) => setCouponInput(e.target.value)}
+            />
+            <button type="submit" className="chip" disabled={couponBusy}>
+              Apply
+            </button>
+          </form>
         )}
-      </aside>
+      </div>
+
+      {pricingLoading && !pricing ? (
+        <CheckoutSummarySkeleton />
+      ) : (
+        <div className="summary-totals">
+          <div className="row">
+            <span className="muted">Subtotal</span>
+            <span className="tabular">{money(displayPricing.subtotal)}</span>
+          </div>
+          {displayPricing.discount > 0 && (
+            <div className="row">
+              <span className="muted">Discount</span>
+              <span className="tabular">−{money(displayPricing.discount)}</span>
+            </div>
+          )}
+          <div className="row">
+            <span className="muted">Shipping</span>
+            <span className="tabular">
+              {displayPricing.shipping ? money(displayPricing.shipping) : 'Free'}
+            </span>
+          </div>
+          <div className="row">
+            <span className="muted">Tax (incl. in total)</span>
+            <span className="tabular">{money(displayPricing.tax)}</span>
+          </div>
+          <div className="row total">
+            <strong>Total</strong>
+            <strong className="tabular">{money(displayPricing.total)}</strong>
+          </div>
+        </div>
+      )}
+    </>
+  )
+
+  return (
+    <section className="section checkout-wrap">
+      <div className="checkout-head">
+        <div>
+          <span className="eyebrow">Express Checkout</span>
+          <h1>Checkout</h1>
+        </div>
+        <Link to="/shop" className="link">← Continue shopping</Link>
+      </div>
+
+      <div className="checkout-mobile-summary">
+        <button
+          type="button"
+          className="checkout-mobile-toggle"
+          aria-expanded={mobileSummaryOpen}
+          onClick={() => setMobileSummaryOpen((o) => !o)}
+        >
+          <span className="checkout-mobile-toggle-left">
+            <BagIcon width={17} height={17} />
+            <span>
+              {mobileSummaryOpen ? 'Hide' : 'Show'} order summary ({totalItems}{' '}
+              {totalItems === 1 ? 'item' : 'items'})
+            </span>
+            <ChevronRight
+              width={15}
+              height={15}
+              className={`checkout-chevron ${mobileSummaryOpen ? 'open' : ''}`}
+            />
+          </span>
+          <strong className="tabular">{money(displayPricing.total)}</strong>
+        </button>
+        {mobileSummaryOpen && <div className="checkout-mobile-body">{summaryBody}</div>}
+      </div>
+
+      <div className="checkout">
+        <form onSubmit={handleSubmit} className="checkout-form">
+          {error && <div className="form-alert error">{error}</div>}
+
+          <div className="checkout-card">
+            <div className="checkout-card-head">
+              <span className="checkout-step">1</span>
+              <h2>Contact Information</h2>
+            </div>
+            <div className="checkout-fields">
+              <div className="two">
+                <label className="checkout-field">
+                  <span>Full name *</span>
+                  <input
+                    placeholder="e.g. Priya Nair"
+                    value={form.fullName}
+                    onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))}
+                    required
+                    autoComplete="name"
+                  />
+                </label>
+                <label className="checkout-field">
+                  <span>Phone number *</span>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    placeholder="+91 98765 43210"
+                    value={form.phone}
+                    onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                    required
+                    autoComplete="tel"
+                  />
+                </label>
+              </div>
+              <label className="checkout-field">
+                <span>Email (for order updates)</span>
+                <input
+                  type="email"
+                  inputMode="email"
+                  placeholder="you@example.com"
+                  value={form.email}
+                  onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                  autoComplete="email"
+                />
+              </label>
+            </div>
+          </div>
+
+          <div className="checkout-card">
+            <div className="checkout-card-head">
+              <span className="checkout-step">2</span>
+              <h2>Delivery Address</h2>
+            </div>
+            <div className="checkout-fields">
+              <label className="checkout-field">
+                <span>Address line 1 *</span>
+                <input
+                  placeholder="House / Flat no., Building, Street"
+                  value={form.line1}
+                  onChange={(e) => setForm((f) => ({ ...f, line1: e.target.value }))}
+                  required
+                  autoComplete="street-address"
+                />
+              </label>
+              <label className="checkout-field">
+                <span>Landmark / Area (optional)</span>
+                <input
+                  placeholder="Apartment, suite, landmark"
+                  value={form.line2}
+                  onChange={(e) => setForm((f) => ({ ...f, line2: e.target.value }))}
+                />
+              </label>
+              <div className="two">
+                <label className="checkout-field">
+                  <span>City *</span>
+                  <input
+                    placeholder="Kochi"
+                    value={form.city}
+                    onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
+                    required
+                    autoComplete="address-level2"
+                  />
+                </label>
+                <label className="checkout-field">
+                  <span>State *</span>
+                  <input
+                    placeholder="Kerala"
+                    value={form.state}
+                    onChange={(e) => setForm((f) => ({ ...f, state: e.target.value }))}
+                    required
+                    autoComplete="address-level1"
+                  />
+                </label>
+              </div>
+              <div className="two">
+                <label className="checkout-field">
+                  <span>PIN / Postal code *</span>
+                  <input
+                    inputMode="numeric"
+                    placeholder="682017"
+                    value={form.postalCode}
+                    onChange={(e) => setForm((f) => ({ ...f, postalCode: e.target.value }))}
+                    required
+                    autoComplete="postal-code"
+                  />
+                </label>
+                <label className="checkout-field">
+                  <span>Country *</span>
+                  <input
+                    placeholder="India"
+                    value={form.country}
+                    onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))}
+                    required
+                    autoComplete="country-name"
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div className="checkout-card">
+            <div className="checkout-card-head">
+              <span className="checkout-step">3</span>
+              <h2>Payment Method</h2>
+            </div>
+            <div className="payment-grid">
+              {PAYMENT_METHODS.map((pm) => (
+                <label
+                  key={pm.id}
+                  className={`addr-option ${paymentMethod === pm.id ? 'selected' : ''}`}
+                >
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value={pm.id}
+                    checked={paymentMethod === pm.id}
+                    onChange={() => setPaymentMethod(pm.id)}
+                  />
+                  <div className="payment-option-copy">
+                    <strong>{pm.label}</strong>
+                    <span className="muted">{pm.sub}</span>
+                  </div>
+                </label>
+              ))}
+            </div>
+
+            <label className="checkout-field" style={{ marginTop: 4 }}>
+              <span>Order note (optional)</span>
+              <input
+                placeholder="Delivery instructions or gift note"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                maxLength={300}
+              />
+            </label>
+          </div>
+
+          <div className="checkout-submit-wrap">
+            <button className="btn wide checkout-submit-btn" type="submit" disabled={submitting}>
+              {submitting
+                ? paymentMethod === 'razorpay'
+                  ? 'Opening Razorpay...'
+                  : 'Placing order...'
+                : paymentMethod === 'razorpay'
+                  ? `Pay with Razorpay · ${money(displayPricing.total)}`
+                  : `Place COD Order · ${money(displayPricing.total)}`}
+            </button>
+            <p className="muted checkout-trust-note">
+              Free shipping on orders above {money(999)} · Encrypted &amp; secure checkout
+            </p>
+          </div>
+        </form>
+
+        <aside className="summary checkout-desktop-summary">
+          <h3>Order Summary ({totalItems})</h3>
+          {summaryBody}
+        </aside>
+      </div>
     </section>
   )
 }

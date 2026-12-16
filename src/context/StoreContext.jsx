@@ -45,6 +45,7 @@ const STATIC_PRODUCTS = FALLBACK_PRODUCTS.map((p) => ({
 
 export function StoreProvider({ children }) {
   const [audience, setAudienceState] = usePersisted('doris-audience', 'women') // 'women' | 'men'
+  const [themeMode, setThemeModeState] = usePersisted('doris-theme-mode', 'light') // 'light' | 'dark'
   const [cart, setCart] = usePersisted('doris-cart', []) // [{id,productId,size,variantId,unitPrice,qty}]
   const [wishlist, setWishlist] = usePersisted('doris-wishlist', []) // [id]
   const [cartOpen, setCartOpen] = useState(false)
@@ -56,11 +57,19 @@ export function StoreProvider({ children }) {
   const [heroBanners, setHeroBanners] = useState([])
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [catalogLive, setCatalogLive] = useState(false)
+  const [activeGiveaway, setActiveGiveaway] = useState(null)
+  const [giveawayLoading, setGiveawayLoading] = useState(true)
+  const [giveawayError, setGiveawayError] = useState(false)
 
   useEffect(() => {
     const validAudience = audience === 'men' ? 'men' : 'women'
     document.documentElement.setAttribute('data-theme', validAudience)
   }, [audience])
+
+  useEffect(() => {
+    const validMode = themeMode === 'dark' ? 'dark' : 'light'
+    document.documentElement.setAttribute('data-mode', validMode)
+  }, [themeMode])
 
   const setAudience = useCallback(
     (next) => {
@@ -74,6 +83,19 @@ export function StoreProvider({ children }) {
   const toggleAudience = useCallback(() => {
     setAudience(audience === 'men' ? 'women' : 'men')
   }, [audience, setAudience])
+
+  const setThemeMode = useCallback(
+    (next) => {
+      const normalized = next === 'dark' ? 'dark' : 'light'
+      setThemeModeState(normalized)
+      document.documentElement.setAttribute('data-mode', normalized)
+    },
+    [setThemeModeState]
+  )
+
+  const toggleThemeMode = useCallback(() => {
+    setThemeMode(themeMode === 'dark' ? 'light' : 'dark')
+  }, [themeMode, setThemeMode])
 
   const flash = useCallback((msg) => {
     setToast(msg)
@@ -114,10 +136,98 @@ export function StoreProvider({ children }) {
 
   const categories = useMemo(
     () =>
-      allCategories.filter(
-        (c) => !c.audience || c.audience === 'unisex' || c.audience === audience
-      ),
+      allCategories
+        .filter((c) => !c.audience || c.audience === 'unisex' || c.audience === audience)
+        .map((c) => ({
+          ...c,
+          image:
+            audience === 'men'
+              ? c.imageMen || c.image || c.imageWomen
+              : c.imageWomen || c.image || c.imageMen,
+        })),
     [allCategories, audience]
+  )
+
+  const categoryTree = useMemo(() => {
+    const byId = new Map(categories.map((c) => [String(c._id), c]))
+    const roots = []
+    const childrenByParent = new Map()
+
+    for (const c of categories) {
+      const pid = c.parentId ? String(c.parentId) : null
+      if (!pid || !byId.has(pid)) {
+        roots.push(c)
+      } else {
+        if (!childrenByParent.has(pid)) childrenByParent.set(pid, [])
+        childrenByParent.get(pid).push(c)
+      }
+    }
+
+    const byOrder = (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name)
+    return roots.sort(byOrder).map((root) => ({
+      ...root,
+      children: (childrenByParent.get(String(root._id)) || []).sort(byOrder),
+    }))
+  }, [categories])
+
+  const categoryDescendantsMap = useMemo(() => {
+    const childrenMap = new Map()
+    for (const c of categories) {
+      const pid = c.parentId ? String(c.parentId) : null
+      if (pid) {
+        if (!childrenMap.has(pid)) childrenMap.set(pid, [])
+        childrenMap.get(pid).push(c)
+      }
+    }
+
+    const result = new Map()
+    const collect = (node) => {
+      const ids = new Set([String(node._id)])
+      const names = new Set([node.name.toLowerCase()])
+      const slugs = new Set(node.slug ? [node.slug.toLowerCase()] : [])
+      const stack = [node]
+      while (stack.length > 0) {
+        const cur = stack.pop()
+        for (const child of childrenMap.get(String(cur._id)) || []) {
+          ids.add(String(child._id))
+          names.add(child.name.toLowerCase())
+          if (child.slug) slugs.add(child.slug.toLowerCase())
+          stack.push(child)
+        }
+      }
+      return { ids, names, slugs }
+    }
+
+    for (const c of categories) {
+      const info = collect(c)
+      result.set(c.name.toLowerCase(), info)
+      if (c.slug) result.set(c.slug.toLowerCase(), info)
+      result.set(String(c._id), info)
+    }
+    return result
+  }, [categories])
+
+  const matchesCategorySelection = useCallback(
+    (product, selected = 'All') => {
+      if (!selected || selected === 'All') return true
+      const key = String(selected).toLowerCase()
+      const desc = categoryDescendantsMap.get(key)
+      if (desc) {
+        if (product.categoryId && desc.ids.has(String(product.categoryId))) return true
+        if (product.subCategoryId && desc.ids.has(String(product.subCategoryId))) return true
+        if (product.category && desc.names.has(product.category.toLowerCase())) return true
+        if (product.subCategory && desc.names.has(product.subCategory.toLowerCase())) return true
+        if (product.categorySlug && desc.slugs.has(product.categorySlug.toLowerCase())) return true
+      }
+      return (
+        product.category === selected ||
+        product.subCategory === selected ||
+        (product.categorySlug && product.categorySlug.toLowerCase() === key) ||
+        (Array.isArray(product.tags) &&
+          product.tags.some((t) => String(t).toLowerCase() === key))
+      )
+    },
+    [categoryDescendantsMap]
   )
 
   const products = useMemo(
@@ -139,6 +249,13 @@ export function StoreProvider({ children }) {
       return aud === 'unisex' || aud === audience
     })
   }, [catalogLive, categories, audience])
+
+  const topCategoryNames = useMemo(() => {
+    if (catalogLive) {
+      return categoryTree.length > 0 ? ['All', ...categoryTree.map((c) => c.name)] : ['All']
+    }
+    return categoryNames
+  }, [catalogLive, categoryTree, categoryNames])
 
   const getProduct = useCallback(
     (idOrSlug) =>
@@ -259,10 +376,31 @@ export function StoreProvider({ children }) {
   const subtotal = lines.reduce((n, l) => n + l.qty * l.unitPrice, 0)
   const logoSrc = '/logo.png'
 
+  const refreshGiveaway = useCallback(async () => {
+    try {
+      const res = await apiFetch('/giveaways/active')
+      setActiveGiveaway(res?.data || null)
+      setGiveawayError(false)
+    } catch {
+      setGiveawayError(true)
+    } finally {
+      setGiveawayLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    refreshGiveaway()
+    const timer = setInterval(refreshGiveaway, 30000)
+    return () => clearInterval(timer)
+  }, [refreshGiveaway])
+
   const value = {
     audience,
     setAudience,
     toggleAudience,
+    themeMode,
+    setThemeMode,
+    toggleThemeMode,
     logoSrc,
     lines,
     count,
@@ -271,12 +409,19 @@ export function StoreProvider({ children }) {
     products,
     allProducts,
     categories,
+    categoryTree,
     allCategories,
     heroBanners,
     categoryNames,
+    topCategoryNames,
+    matchesCategorySelection,
     catalogLoading,
     catalogLive,
     refreshCatalog,
+    activeGiveaway,
+    giveawayLoading,
+    giveawayError,
+    refreshGiveaway,
     getProduct,
     money: formatMoney,
     addToCart,

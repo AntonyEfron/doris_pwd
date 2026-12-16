@@ -62,7 +62,7 @@
 
 .admin-nav-link.active {
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 
 .admin-sidebar-foot {
@@ -192,7 +192,7 @@
   font-size: 14px;
   font-weight: 500;
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
   transition: opacity 0.15s ease;
 }
 .admin-btn:hover { opacity: 0.9; }
@@ -206,6 +206,10 @@
 .admin-btn-danger {
   background: #fee2e2;
   color: #b91c1c;
+}
+:root[data-mode='dark'] .admin-btn-danger {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
 }
 
 .admin-btn-sm {
@@ -261,6 +265,10 @@
 .admin-badge.draft { background: #fef3c7; color: #92400e; }
 .admin-badge.archived,
 .admin-badge.inactive { background: #f3f4f6; color: #4b5563; }
+:root[data-mode='dark'] .admin-badge.active { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+:root[data-mode='dark'] .admin-badge.draft { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+:root[data-mode='dark'] .admin-badge.archived,
+:root[data-mode='dark'] .admin-badge.inactive { background: var(--subtle); color: var(--muted); }
 
 .admin-alert {
   padding: 12px 14px;
@@ -271,6 +279,8 @@
 }
 .admin-alert.error { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
 .admin-alert.success { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+:root[data-mode='dark'] .admin-alert.error { background: rgba(220, 38, 38, 0.15); color: #fca5a5; border-color: rgba(248, 113, 113, 0.35); }
+:root[data-mode='dark'] .admin-alert.success { background: rgba(34, 197, 94, 0.15); color: #86efac; border-color: rgba(134, 239, 172, 0.35); }
 
 .admin-actions {
   display: flex;
@@ -382,7 +392,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--on-ink);
 }
 
 .admin-bulk-bar {

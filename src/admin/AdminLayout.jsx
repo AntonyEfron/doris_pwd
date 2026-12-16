@@ -1,8 +1,11 @@
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { useStore } from '../context/StoreContext'
+import { MoonIcon, SunIcon } from '../components/Icons'
 
 export default function AdminLayout() {
   const { user, logout } = useAuth()
+  const { themeMode, toggleThemeMode } = useStore()
   const navigate = useNavigate()
 
   const handleLogout = async () => {
@@ -69,6 +72,15 @@ export default function AdminLayout() {
         <header className="admin-topbar">
           <strong>Catalog Administration</strong>
           <div className="admin-user-meta">
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={themeMode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={themeMode === 'dark' ? 'Light mode' : 'Dark mode'}
+              onClick={toggleThemeMode}
+            >
+              {themeMode === 'dark' ? <SunIcon width={18} height={18} /> : <MoonIcon width={18} height={18} />}
+            </button>
             <span className="muted">{user?.name} ({user?.email})</span>
           </div>
         </header>

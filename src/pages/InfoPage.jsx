@@ -24,7 +24,7 @@ export default function InfoPage() {
         <h3>Returns &amp; Giveaway Coupons</h3>
         <p className="muted">
           Eligible items can be returned within 7 days of delivery in unused condition with original tags.
-          Giveaway coupons are issued automatically when qualifying orders are delivered, and are voided if an order is cancelled or returned.
+          Giveaway coupons are issued automatically when orders above ₹500 are delivered, and are voided if an order is cancelled or returned.
         </p>
       </div>
     </section>

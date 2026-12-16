@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import ProductCard from '../components/ProductCard'
 import { CloseIcon, FilterIcon } from '../components/Icons'
 import { useStore } from '../context/StoreContext'
 import { ProductGridSkeleton } from '../components/Skeletons'
-import { matchesCategory, matchesSearchQuery } from '../utils/search'
+import { matchesSearchQuery } from '../utils/search'
 import { usePageMeta } from '../utils/seo'
 
 const PAGE_SIZE = 12
@@ -17,7 +17,17 @@ const SORT_OPTIONS = [
 ]
 
 export default function Shop() {
-  const { audience, products, categoryNames, catalogLoading, catalogLive } = useStore()
+  const {
+    audience,
+    products,
+    categories,
+    categoryTree,
+    categoryNames,
+    topCategoryNames,
+    matchesCategorySelection,
+    catalogLoading,
+    catalogLive,
+  } = useStore()
   const [params, setParams] = useSearchParams()
   const [filterOpen, setFilterOpen] = useState(false)
 
@@ -31,11 +41,27 @@ export default function Shop() {
   const inStockOnly = params.get('stock') === '1'
   const rawPage = Number.parseInt(params.get('page') || '1', 10)
 
+  const activeParent = categoryTree.find(
+    (parent) =>
+      parent.name === cat ||
+      (parent.children || []).some((child) => child.name === cat)
+  )
+  const visibleTopCategories = topCategoryNames.filter(
+    (c) =>
+      c === 'All' ||
+      c === cat ||
+      (activeParent && activeParent.name === c) ||
+      products.some((p) => matchesCategorySelection(p, c))
+  )
+  const subChips = (activeParent?.children || []).filter(
+    (sub) => sub.name === cat || products.some((p) => matchesCategorySelection(p, sub.name))
+  )
+
   const minVal = minPrice !== '' ? Number(minPrice) : null
   const maxVal = maxPrice !== '' ? Number(maxPrice) : null
 
   let list = products.filter((p) => {
-    const matchesCat = matchesCategory(p, cat)
+    const matchesCat = matchesCategorySelection(p, cat)
     const matchesQuery = matchesSearchQuery(p, rawQuery)
     const matchesMin = minVal === null || Number.isNaN(minVal) || p.price >= minVal
     const matchesMax = maxVal === null || Number.isNaN(maxVal) || p.price <= maxVal
@@ -139,16 +165,42 @@ export default function Shop() {
       </div>
 
       <div className="chips">
-        {categoryNames.map((c) => (
-          <button
-            key={c}
-            className={`chip ${cat === c ? 'active' : ''}`}
-            onClick={() => updateParam('cat', c)}
-          >
-            {c}
-          </button>
-        ))}
+        {visibleTopCategories.map((c) => {
+          const isActive = cat === c || (activeParent && activeParent.name === c)
+          return (
+            <button
+              key={c}
+              className={`chip ${isActive ? 'active' : ''}`}
+              onClick={() => updateParam('cat', c)}
+            >
+              {c}
+            </button>
+          )
+        })}
+        <Link to="/categories" className="chip">
+          All Categories ↗
+        </Link>
       </div>
+
+      {subChips.length > 0 && (
+        <div className="chips subcat-chips" aria-label={`${activeParent.name} subcategories`}>
+          <button
+            className={`chip ${cat === activeParent.name ? 'active' : ''}`}
+            onClick={() => updateParam('cat', activeParent.name)}
+          >
+            All {activeParent.name}
+          </button>
+          {subChips.map((sub) => (
+            <button
+              key={sub._id}
+              className={`chip ${cat === sub.name ? 'active' : ''}`}
+              onClick={() => updateParam('cat', sub.name)}
+            >
+              {sub.name}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="shop-toolbar">
         <select

@@ -6,8 +6,9 @@ import {
   CloseIcon,
   HeartIcon,
   MenuIcon,
+  MoonIcon,
   SearchIcon,
-  UserIcon,
+  SunIcon,
 } from './Icons'
 import HomeSearchBar from './HomeSearchBar'
 import { useStore } from '../context/StoreContext'
@@ -20,7 +21,8 @@ export default function Header() {
     setCartOpen,
     audience,
     setAudience,
-    categoryNames,
+    themeMode,
+    toggleThemeMode,
     flash,
   } = useStore()
   const { isAdmin } = useAuth()
@@ -34,7 +36,6 @@ export default function Header() {
   const nav = useNavigate()
   const { pathname } = useLocation()
   const [params] = useSearchParams()
-  const activeCat = pathname === '/shop' ? params.get('cat') || 'All' : ''
 
   useEffect(() => {
     setSearchOpen(false)
@@ -110,7 +111,6 @@ export default function Header() {
     }
   }
 
-  const quickNavCats = categoryNames.filter((c) => c !== 'All').slice(0, 4)
   const showAudienceRow = pathname === '/' || pathname === '/shop'
 
   return (
@@ -131,15 +131,6 @@ export default function Header() {
               <nav className="nav-links" aria-label="Primary">
                 <NavLink to="/" end>Home</NavLink>
                 <NavLink to="/shop">Shop</NavLink>
-                {quickNavCats.slice(0, 3).map((c) => (
-                  <Link
-                    key={c}
-                    to={`/shop?cat=${encodeURIComponent(c)}`}
-                    className={activeCat === c ? 'active' : ''}
-                  >
-                    {c}
-                  </Link>
-                ))}
               </nav>
             </div>
 
@@ -148,14 +139,15 @@ export default function Header() {
             </Link>
 
             <div className="header-actions">
-              <Link
-                to="/track"
-                className="icon-btn desktop-only-action"
-                aria-label="Track order"
-                title="Track Order & Coupons"
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={themeMode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                title={themeMode === 'dark' ? 'Light mode' : 'Dark mode'}
+                onClick={toggleThemeMode}
               >
-                <UserIcon width={19} height={19} />
-              </Link>
+                {themeMode === 'dark' ? <SunIcon width={18} height={18} /> : <MoonIcon width={18} height={18} />}
+              </button>
               <Link
                 to="/wishlist"
                 className="icon-btn"
@@ -271,22 +263,19 @@ export default function Header() {
           </div>
 
           <div className="menu-nav-group">
-            <span className="menu-nav-label">Collections</span>
-            <Link to="/shop" className="menu-nav-link" onClick={() => setMenuOpen(false)}>
-              <span>Browse All</span>
+            <span className="menu-nav-label">Browse</span>
+            <Link to="/" className="menu-nav-link" onClick={() => setMenuOpen(false)}>
+              <span>Home</span>
               <ArrowUpRight width={16} height={16} />
             </Link>
-            {quickNavCats.map((c) => (
-              <Link
-                key={c}
-                to={`/shop?cat=${encodeURIComponent(c)}`}
-                className="menu-nav-link"
-                onClick={() => setMenuOpen(false)}
-              >
-                <span>{c}</span>
-                <ArrowUpRight width={16} height={16} />
-              </Link>
-            ))}
+            <Link to="/shop" className="menu-nav-link" onClick={() => setMenuOpen(false)}>
+              <span>Shop Collection</span>
+              <ArrowUpRight width={16} height={16} />
+            </Link>
+            <Link to="/categories" className="menu-nav-link" onClick={() => setMenuOpen(false)}>
+              <span>Browse Categories</span>
+              <ArrowUpRight width={16} height={16} />
+            </Link>
           </div>
 
           <div className="menu-nav-group">

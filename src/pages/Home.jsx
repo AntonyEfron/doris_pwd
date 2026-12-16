@@ -10,7 +10,15 @@ import { HomePageSkeleton } from '../components/Skeletons'
 import { usePageMeta } from '../utils/seo'
 
 export default function Home() {
-  const { audience, products, categories, categoryNames, catalogLive, catalogLoading } = useStore()
+  const {
+    audience,
+    products,
+    categoryTree,
+    topCategoryNames,
+    matchesCategorySelection,
+    catalogLive,
+    catalogLoading,
+  } = useStore()
   const [tab, setTab] = useState('All')
 
   usePageMeta({
@@ -32,15 +40,9 @@ export default function Home() {
   const list = useMemo(
     () =>
       products
-        .filter(
-          (p) =>
-            tab === 'All' ||
-            p.category === tab ||
-            p.tags.includes(tab) ||
-            p.tags.includes(tab.toLowerCase())
-        )
+        .filter((p) => matchesCategorySelection(p, tab))
         .slice(0, 6),
-    [products, tab]
+    [products, tab, matchesCategorySelection]
   )
 
   const featuredProducts = useMemo(() => {
@@ -53,11 +55,9 @@ export default function Home() {
   const promoRight = products[4] || featuredProducts[2] || hero
 
   const categoryCards = useMemo(() => {
-    if (catalogLive && categories.length > 0) {
-      return categories.slice(0, 4).map((cat) => {
-        const matching = products.filter(
-          (p) => p.categoryId === cat._id || p.category === cat.name
-        )
+    if (catalogLive && categoryTree.length > 0) {
+      return categoryTree.map((cat) => {
+        const matching = products.filter((p) => matchesCategorySelection(p, cat.name))
         const sample = matching[0] || products[0]
         return {
           cat: cat.name,
@@ -65,29 +65,23 @@ export default function Home() {
           product: sample,
           image: cat.image || sample?.image,
           count: matching.length,
+          subCount: (cat.children || []).length,
         }
       })
     }
-    const defaults = categoryNames.filter((c) => c !== 'All' && c !== 'New In').slice(0, 4)
+    const defaults = topCategoryNames.filter((c) => c !== 'All' && c !== 'New In')
     return defaults.map((name) => {
-      const matching = products.filter((p) => p.category === name)
+      const matching = products.filter((p) => matchesCategorySelection(p, name))
       return {
         cat: name,
         title: name,
         product: matching[0] || products[0],
+        image: matching[0]?.image,
         count: matching.length,
+        subCount: 0,
       }
     })
-  }, [catalogLive, categories, categoryNames, products])
-
-  const collectionCards = useMemo(() => {
-    return categoryCards.slice(0, 5).map((card, idx) => ({
-      cat: card.cat,
-      label: card.title,
-      product: products[idx] || card.product,
-      featured: idx === 0,
-    }))
-  }, [categoryCards, products])
+  }, [catalogLive, categoryTree, topCategoryNames, products, matchesCategorySelection])
 
   if (catalogLoading && !catalogLive) {
     return <HomePageSkeleton />
@@ -95,6 +89,8 @@ export default function Home() {
 
   return (
     <>
+      <GiveawayBanner />
+
       <HeroCarousel />
 
       <div className="atelier-strip" aria-label="Atelier highlights">
@@ -119,22 +115,30 @@ export default function Home() {
               <span className="eyebrow">Explore</span>
               <h2>{audience === 'men' ? "Men's Categories" : "Women's Categories"}</h2>
             </div>
-            <Link to="/shop" className="link">View all</Link>
+            <Link to="/categories" className="link">All Categories &amp; Subcategories ↗</Link>
           </div>
-          <div className="cat-grid">
-            {categoryCards.map(({ cat, title, product, image, count }) => (
-              <Link key={cat} to={`/shop?cat=${encodeURIComponent(cat)}`} className="cat-card">
-                {image ? (
-                  <img src={image} alt={title} loading="lazy" />
-                ) : (
-                  <ProductArt product={product} />
-                )}
-                <div className="cat-overlay">
-                  <strong>{title}</strong>
-                  <span>{count} {count === 1 ? 'piece' : 'pieces'} ↗</span>
-                </div>
-              </Link>
-            ))}
+          <div className="cat-logo-grid">
+            {categoryCards.map(({ cat, title, product, image }) => {
+              const isPng = Boolean(image && /\.png(\?|$)/i.test(image))
+              return (
+                <Link
+                  key={cat}
+                  to={`/shop?cat=${encodeURIComponent(cat)}`}
+                  className="cat-logo-card"
+                  aria-label={title}
+                  title={title}
+                >
+                  <div className={`cat-logo-media ${isPng ? 'is-png' : ''}`}>
+                    {image ? (
+                      <img src={image} alt={title} loading="lazy" />
+                    ) : (
+                      <ProductArt product={product} />
+                    )}
+                  </div>
+                  <span className="cat-logo-label">{title}</span>
+                </Link>
+              )
+            })}
           </div>
         </section>
       )}
@@ -148,7 +152,7 @@ export default function Home() {
           </div>
         </div>
         <div className="chips centered" role="tablist">
-          {categoryNames.map((c) => (
+          {topCategoryNames.map((c) => (
             <button
               key={c}
               role="tab"
@@ -170,8 +174,6 @@ export default function Home() {
         </div>
       </section>
 
-      <GiveawayBanner />
-
       <section className="promo">
         <div className="promo-media left"><ProductArt product={promoLeft} /></div>
         <div className="promo-copy">
@@ -189,35 +191,6 @@ export default function Home() {
         </div>
         <div className="promo-media right"><ProductArt product={promoRight} /></div>
       </section>
-
-      {collectionCards.length > 0 && (
-        <section className="section">
-          <div className="section-head centered">
-            <div>
-              <span className="eyebrow">Lookbook</span>
-              <h2>Featured {audience === 'men' ? "Men's" : "Women's"} Drops</h2>
-              <p className="muted">Curated silhouettes across tailoring, dresses, and essentials</p>
-            </div>
-          </div>
-          <div className="collections">
-            {collectionCards.map(({ cat, label, product, featured }) => (
-              <Link
-                key={label}
-                to={`/shop?cat=${encodeURIComponent(cat)}`}
-                className={`collection ${featured ? 'featured' : ''}`}
-              >
-                <ProductArt product={product} />
-                <div className="collection-bar">
-                  <span className="collection-pill">{label}</span>
-                  <span className="collection-arrow" aria-hidden="true">
-                    <ArrowUpRight width={16} height={16} />
-                  </span>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
     </>
   )
 }

@@ -8,7 +8,7 @@ const FREE_SHIPPING_THRESHOLD = 2999
 const GIVEAWAY_THRESHOLD = 500
 
 export default function CartDrawer() {
-  const { cartOpen, setCartOpen, lines, count, subtotal, updateQty, removeLine, money } = useStore()
+  const { cartOpen, setCartOpen, lines, count, subtotal, updateQty, removeLine, money, activeGiveaway } = useStore()
   const nav = useNavigate()
 
   useEffect(() => {
@@ -25,7 +25,10 @@ export default function CartDrawer() {
 
   const shippingRemaining = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal)
   const shippingPct = Math.min(100, Math.round((subtotal / FREE_SHIPPING_THRESHOLD) * 100))
-  const qualifiesGiveaway = subtotal >= GIVEAWAY_THRESHOLD
+  const giveawayThreshold = Number(activeGiveaway?.campaign?.minOrderAmount || GIVEAWAY_THRESHOLD)
+  const giveawayRemaining = Math.max(0, giveawayThreshold - subtotal)
+  const qualifiesGiveaway = subtotal >= giveawayThreshold
+  const nextPrize = activeGiveaway?.nextMilestone?.prizeName
 
   const closeAndGo = (path) => {
     setCartOpen(false)
@@ -58,12 +61,31 @@ export default function CartDrawer() {
                   ? '✓ Complimentary shipping unlocked'
                   : `Add ${money(shippingRemaining)} for complimentary shipping`}
               </span>
-              {qualifiesGiveaway && (
-                <span className="drawer-perk-badge">1 Giveaway Ticket</span>
-              )}
             </div>
             <div className="drawer-perk-track" aria-hidden="true">
               <div className="drawer-perk-fill" style={{ width: `${shippingPct}%` }} />
+            </div>
+
+            <div className={`drawer-pass-card ${qualifiesGiveaway ? 'is-unlocked' : 'is-locked'}`}>
+              <div className="drawer-pass-head">
+                <span className="drawer-pass-title">
+                  {qualifiesGiveaway
+                    ? '✓ 1 Giveaway Coupon unlocked'
+                    : `Add ${money(giveawayRemaining)} more for 1 Giveaway Coupon`}
+                </span>
+                <span className="drawer-pass-pill">
+                  {qualifiesGiveaway ? 'Unlocked' : `${money(giveawayThreshold)}+`}
+                </span>
+              </div>
+              <p className="drawer-pass-desc">
+                {qualifiesGiveaway
+                  ? nextPrize
+                    ? `You get 1 Giveaway Coupon on delivery — chance to win ${nextPrize}.`
+                    : 'You get 1 Giveaway Coupon when your order is delivered.'
+                  : nextPrize
+                    ? `Orders above ${money(giveawayThreshold)} get 1 Giveaway Coupon to win ${nextPrize}.`
+                    : `Orders above ${money(giveawayThreshold)} get 1 Giveaway Coupon on delivery.`}
+              </p>
             </div>
           </div>
         )}

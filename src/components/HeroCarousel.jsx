@@ -13,6 +13,7 @@ export default function HeroCarousel() {
 
   const [activeIndex, setActiveIndex] = useState(0)
   const [userInteracted, setUserInteracted] = useState(false)
+  const [failedImages, setFailedImages] = useState({})
 
   const slides = useMemo(() => {
     const featured = products.filter((p) => p.isFeatured)
@@ -36,6 +37,7 @@ export default function HeroCarousel() {
               to: '/shop',
               secondaryLabel: 'Browse Suits',
               secondaryTo: '/shop?cat=Suits',
+              image: '/images/carousel/men-linen.jpg',
               product: p0,
             },
             {
@@ -49,6 +51,7 @@ export default function HeroCarousel() {
               to: '/shop?cat=Suits',
               secondaryLabel: 'All Pieces',
               secondaryTo: '/shop',
+              image: '/images/carousel/men-noir.jpg',
               product: p1,
             },
             {
@@ -62,6 +65,7 @@ export default function HeroCarousel() {
               to: '/shop?cat=Blazers',
               secondaryLabel: 'Track Order',
               secondaryTo: '/track',
+              image: '/images/carousel/men-atelier.jpg',
               product: p2,
             },
           ]
@@ -77,6 +81,7 @@ export default function HeroCarousel() {
               to: '/shop',
               secondaryLabel: 'New Arrivals',
               secondaryTo: '/shop?cat=New%20In',
+              image: '/images/carousel/women-signature.jpg',
               product: p0,
             },
             {
@@ -90,6 +95,7 @@ export default function HeroCarousel() {
               to: '/shop?cat=Dresses',
               secondaryLabel: 'Explore All',
               secondaryTo: '/shop',
+              image: '/images/carousel/women-dresses.jpg',
               product: p1,
             },
             {
@@ -103,6 +109,7 @@ export default function HeroCarousel() {
               to: '/shop?cat=Blazers',
               secondaryLabel: 'Suits',
               secondaryTo: '/shop?cat=Suits',
+              image: '/images/carousel/women-blazers.jpg',
               product: p2,
             },
             {
@@ -116,12 +123,17 @@ export default function HeroCarousel() {
               to: p3 ? `/product/${p3.id}` : '/shop',
               secondaryLabel: 'Browse Shop',
               secondaryTo: '/shop',
+              image: '/images/carousel/women-ivory.jpg',
               product: p3,
             },
           ]
 
-    if (Array.isArray(heroBanners) && heroBanners.length > 0) {
-      const apiSlides = heroBanners.slice(0, 4).map((b, idx) => ({
+    const validBanners = Array.isArray(heroBanners)
+      ? heroBanners.filter((b) => b?.image && !/example\.com/i.test(b.image))
+      : []
+
+    if (validBanners.length > 0) {
+      const apiSlides = validBanners.slice(0, 4).map((b, idx) => ({
         id: b._id || `banner-${idx}`,
         kicker: audience === 'men' ? "DORIS MEN'S COLLECTION" : "DORIS WOMEN'S COLLECTION",
         titleTop: b.title || 'The New',
@@ -130,6 +142,7 @@ export default function HeroCarousel() {
         ctaLabel: 'Explore Drop',
         to: b.link || '/shop',
         image: b.image,
+        fallbackImage: curated[idx]?.image || '',
         product: pool[idx] || p0,
       }))
       return [...apiSlides, ...curated].slice(0, 4)
@@ -221,11 +234,23 @@ export default function HeroCarousel() {
             aria-label={`${idx + 1} of ${slides.length}`}
           >
             <div className="hero-slide-media">
-              {slide.image ? (
-                <img src={slide.image} alt={slide.titleTop} />
-              ) : (
-                <ProductArt product={slide.product} />
-              )}
+              {(() => {
+                const imgSrc = failedImages[slide.id] ? slide.fallbackImage : slide.image
+                if (imgSrc) {
+                  return (
+                    <img
+                      src={imgSrc}
+                      alt={slide.titleTop}
+                      onError={() => {
+                        if (!failedImages[slide.id]) {
+                          setFailedImages((prev) => ({ ...prev, [slide.id]: true }))
+                        }
+                      }}
+                    />
+                  )
+                }
+                return <ProductArt product={slide.product} />
+              })()}
             </div>
             <div className="hero-slide-scrim" aria-hidden="true" />
             <div className="hero-slide-content">

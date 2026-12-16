@@ -4,8 +4,10 @@ import Header from './components/Header'
 import Footer from './components/Footer'
 import BottomNav from './components/BottomNav'
 import CartDrawer from './components/CartDrawer'
+import SmoothScroll from './components/SmoothScroll'
 import Home from './pages/Home'
 import Shop from './pages/Shop'
+import Categories from './pages/Categories'
 import Product from './pages/Product'
 import Wishlist from './pages/Wishlist'
 import Checkout from './pages/Checkout'
@@ -19,7 +21,7 @@ const AdminRoutes = lazy(() => import('./admin/AdminRoutes'))
 function ScrollTop() {
   const { pathname } = useLocation()
   useEffect(() => {
-    window.scrollTo(0, 0)
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }, [pathname])
   return null
 }
@@ -33,6 +35,7 @@ function StorefrontShell() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/shop" element={<Shop />} />
+          <Route path="/categories" element={<Categories />} />
           <Route path="/product/:id" element={<Product />} />
           <Route path="/wishlist" element={<Wishlist />} />
           <Route path="/checkout" element={<Checkout />} />
@@ -53,6 +56,7 @@ export default function App() {
   return (
     <>
       <ScrollTop />
+      <SmoothScroll />
       <Routes>
         <Route
           path="/admin/*"

@@ -322,7 +322,7 @@ export default function Account() {
           ) : tickets.length === 0 ? (
             <div className="account-card">
               <p className="muted">
-                You don&apos;t have any giveaway coupons yet. Qualifying delivered orders earn 1 coupon automatically.
+                You don&apos;t have any giveaway coupons yet. Orders above ₹500 get 1 Giveaway Coupon automatically when delivered.
               </p>
               <div>
                 <Link to="/shop" className="btn btn-sm">Shop now</Link>

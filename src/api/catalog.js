@@ -21,7 +21,10 @@ export function normalizeCategory(doc) {
     slug: doc.slug,
     description: doc.description || '',
     image: doc.image || '',
+    imageMen: doc.imageMen || '',
+    imageWomen: doc.imageWomen || '',
     parent: doc.parent || null,
+    parentId: typeof doc.parent === 'object' && doc.parent ? doc.parent._id : doc.parent || null,
     ancestors: Array.isArray(doc.ancestors) ? doc.ancestors : [],
     children: Array.isArray(doc.children) ? doc.children.map(normalizeCategory) : [],
     audience: doc.audience || 'unisex',
@@ -53,6 +56,16 @@ export function normalizeProduct(doc) {
     typeof doc.category === 'object' && doc.category !== null ? doc.category.slug : ''
   const categoryId =
     typeof doc.category === 'object' && doc.category !== null ? doc.category._id : doc.category
+  const subCategoryName =
+    typeof doc.subCategory === 'object' && doc.subCategory !== null
+      ? doc.subCategory.name
+      : doc.subCategoryName || ''
+  const subCategorySlug =
+    typeof doc.subCategory === 'object' && doc.subCategory !== null ? doc.subCategory.slug : ''
+  const subCategoryId =
+    typeof doc.subCategory === 'object' && doc.subCategory !== null
+      ? doc.subCategory._id
+      : doc.subCategory || null
   const categoryAudience =
     typeof doc.category === 'object' && doc.category !== null ? doc.category.audience || 'unisex' : 'unisex'
   const rawGender = doc.gender || 'unisex'
@@ -93,6 +106,9 @@ export function normalizeProduct(doc) {
     category: categoryName,
     categorySlug,
     categoryId,
+    subCategory: subCategoryName,
+    subCategorySlug,
+    subCategoryId,
     brand: typeof doc.brand === 'object' && doc.brand !== null ? doc.brand.name : 'Doris',
     brandId: typeof doc.brand === 'object' && doc.brand !== null ? doc.brand._id : doc.brand || '',
     tags: Array.isArray(doc.tags) ? doc.tags : [],

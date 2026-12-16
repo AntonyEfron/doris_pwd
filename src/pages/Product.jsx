@@ -352,7 +352,7 @@ export default function Product() {
               )}
             </div>
             <p className="pdp-perk-note">
-              Inclusive of all taxes · Qualifies for 1 Live Giveaway Coupon
+              Inclusive of all taxes · Get 1 Giveaway Coupon on orders above ₹500
             </p>
           </div>
 
@@ -486,7 +486,7 @@ export default function Product() {
               <div className="pdp-acc-body">
                 <p>
                   Dispatched within 24–48 hours with pan-India delivery. 7-day effortless exchanges.
-                  Delivered orders ₹500+ automatically earn 1 Live Giveaway Coupon.
+                  Orders above ₹500 automatically get 1 Giveaway Coupon upon delivery.
                 </p>
               </div>
             </details>
