@@ -9,6 +9,7 @@ import {
   MoonIcon,
   SearchIcon,
   SunIcon,
+  UserIcon,
 } from './Icons'
 import HomeSearchBar from './HomeSearchBar'
 import { useStore } from '../context/StoreContext'
@@ -131,6 +132,7 @@ export default function Header() {
               <nav className="nav-links" aria-label="Primary">
                 <NavLink to="/" end>Home</NavLink>
                 <NavLink to="/shop">Shop</NavLink>
+                <NavLink to="/categories">Categories</NavLink>
               </nav>
             </div>
 
@@ -156,6 +158,16 @@ export default function Header() {
                 <HeartIcon width={19} height={19} />
                 {wishlist.length > 0 && <span className="badge">{wishlist.length}</span>}
               </Link>
+              <button
+                type="button"
+                className="icon-btn desktop-only-action"
+                aria-label="Open account and client services menu"
+                title="Account & Services"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen(true)}
+              >
+                <UserIcon width={19} height={19} />
+              </button>
               <button
                 type="button"
                 className="icon-btn"

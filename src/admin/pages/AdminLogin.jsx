@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
+import { EyeIcon, EyeOffIcon } from '../components/AdminIcons'
+import { AlertBanner } from '../components/AdminUI'
 
 export default function AdminLogin() {
   const { login, logout, isAuthenticated, isAdmin } = useAuth()
@@ -9,6 +11,7 @@ export default function AdminLogin() {
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
@@ -40,16 +43,19 @@ export default function AdminLogin() {
   return (
     <div className="admin-login-wrap">
       <form className="admin-login-card" onSubmit={handleSubmit}>
-        <div className="admin-brand" style={{ padding: 0 }}>
+        <div className="admin-brand">
           <img src="/logo.png" alt="Doris" />
-          <span className="admin-brand-tag">Admin Login</span>
+          <span className="admin-brand-tag">Admin</span>
         </div>
 
-        <p className="muted" style={{ fontSize: 14 }}>
-          Sign in with your administrator account to manage categories, products, and variants.
-        </p>
+        <div>
+          <h1 style={{ fontSize: 26, marginBottom: 4 }}>Store Administration</h1>
+          <p className="muted" style={{ fontSize: 13.5 }}>
+            Sign in to manage products, inventory, orders, and store counter giveaways.
+          </p>
+        </div>
 
-        {error && <div className="admin-alert error">{error}</div>}
+        <AlertBanner type="error" message={error} onDismiss={() => setError('')} />
 
         <div className="admin-field">
           <label htmlFor="admin-email">Email</label>
@@ -67,19 +73,30 @@ export default function AdminLogin() {
 
         <div className="admin-field">
           <label htmlFor="admin-password">Password</label>
-          <input
-            id="admin-password"
-            className="admin-input"
-            type="password"
-            required
-            autoComplete="current-password"
-            placeholder="••••••••"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+          <div className="admin-input-group">
+            <input
+              id="admin-password"
+              className="admin-input"
+              style={{ paddingRight: 44 }}
+              type={showPassword ? 'text' : 'password'}
+              required
+              autoComplete="current-password"
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <button
+              type="button"
+              className="admin-input-clear"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              onClick={() => setShowPassword((v) => !v)}
+            >
+              {showPassword ? <EyeOffIcon width={16} height={16} /> : <EyeIcon width={16} height={16} />}
+            </button>
+          </div>
         </div>
 
-        <button className="admin-btn" type="submit" disabled={submitting}>
+        <button className="admin-btn admin-btn-full" type="submit" disabled={submitting}>
           {submitting ? 'Signing in...' : 'Sign In'}
         </button>
 

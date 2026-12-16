@@ -40,7 +40,9 @@ function StorefrontShell() {
           <Route path="/wishlist" element={<Wishlist />} />
           <Route path="/checkout" element={<Checkout />} />
           <Route path="/track" element={<TrackOrder />} />
-          <Route path="/shipping" element={<InfoPage />} />
+          <Route path="/shipping" element={<InfoPage page="shipping" />} />
+          <Route path="/terms" element={<InfoPage page="terms" />} />
+          <Route path="/privacy" element={<InfoPage page="privacy" />} />
           <Route path="*" element={<Home />} />
         </Routes>
       </main>

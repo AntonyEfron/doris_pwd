@@ -41,6 +41,7 @@ export default function TrackOrder() {
 
   const [query, setQuery] = useState(initialQ)
   const [orders, setOrders] = useState([])
+  const [giveawayTickets, setGiveawayTickets] = useState([])
   const [expandedIds, setExpandedIds] = useState({})
   const [searched, setSearched] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -56,11 +57,14 @@ export default function TrackOrder() {
     try {
       const res = await apiFetch(`/orders/track?q=${encodeURIComponent(clean)}`)
       const list = Array.isArray(res?.data?.orders) ? res.data.orders : []
+      const ticketsList = Array.isArray(res?.data?.giveawayTickets) ? res.data.giveawayTickets : []
       setOrders(list)
+      setGiveawayTickets(ticketsList)
       setExpandedIds(list.length > 0 ? { [list[0]._id]: true } : {})
     } catch (err) {
       setError(err.message || 'Could not look up order')
       setOrders([])
+      setGiveawayTickets([])
       setExpandedIds({})
     } finally {
       setLoading(false)
@@ -73,6 +77,7 @@ export default function TrackOrder() {
       runSearch(initialQ)
     } else {
       setOrders([])
+      setGiveawayTickets([])
       setExpandedIds({})
       setSearched(false)
     }
@@ -90,6 +95,7 @@ export default function TrackOrder() {
     setQuery('')
     setParams({})
     setOrders([])
+    setGiveawayTickets([])
     setExpandedIds({})
     setSearched(false)
     setError('')
@@ -129,17 +135,18 @@ export default function TrackOrder() {
         <span className="eyebrow">Order &amp; Coupon Lookup</span>
         <h2>Track Order &amp; Giveaway Coupons</h2>
         <p className="muted">
-          Check live delivery status and your Giveaway Coupon using your Order Number or Phone Number.
+          Check live delivery status and your website or in-store Giveaway Coupon using your Order
+          Number, Phone Number, or Coupon Code.
         </p>
 
         <form onSubmit={handleSubmit} className="track-search-bar">
           <SearchIcon width={16} height={16} className="track-search-icon" aria-hidden="true" />
           <input
             type="text"
-            placeholder="Order No. (ORD-...) or Phone Number"
+            placeholder="Order No., Phone Number, or Coupon (DRS-...)"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            aria-label="Order Number or Phone Number"
+            aria-label="Order Number, Phone Number, or Coupon Code"
             required
           />
           {query && (
@@ -170,17 +177,60 @@ export default function TrackOrder() {
           </div>
           <div className="track-hint-item">
             <strong>Phone Number</strong>
-            <span>10-digit mobile number used while placing your order</span>
+            <span>10-digit mobile number used online or at our Kaloor store</span>
+          </div>
+          <div className="track-hint-item">
+            <strong>Coupon Code</strong>
+            <span>Giveaway code (e.g. DRS-A1B2C3D4) or POS bill number</span>
           </div>
         </div>
       )}
 
-      {searched && !loading && orders.length === 0 && !error && (
+      {searched && !loading && orders.length === 0 && giveawayTickets.length === 0 && !error && (
         <div className="track-not-found">
-          <strong>No orders matched &ldquo;{params.get('q') || query}&rdquo;</strong>
+          <strong>No orders or coupons matched &ldquo;{params.get('q') || query}&rdquo;</strong>
           <p className="muted">
-            Double-check your Order Number or 10-digit Phone Number and try again.
+            Double-check your Order Number, 10-digit Phone Number, or Coupon Code and try again.
           </p>
+        </div>
+      )}
+
+      {!loading && giveawayTickets.length > 0 && (
+        <div className="track-results" style={{ marginBottom: orders.length > 0 ? 18 : 0 }}>
+          <div className="track-results-bar">
+            <span>
+              <strong>{giveawayTickets.length}</strong>{' '}
+              {giveawayTickets.length === 1 ? 'Store Giveaway Coupon' : 'Store Giveaway Coupons'}
+            </span>
+          </div>
+          {giveawayTickets.map((ticket) => (
+            <div key={ticket._id} className={`track-coupon-ticket status-${ticket.status}`}>
+              <div className="track-coupon-left">
+                <span className="track-coupon-eyebrow">
+                  {ticket.source === 'in_store' ? 'In-Store Purchase' : 'Giveaway Coupon'} ·{' '}
+                  {ticket.campaign?.title || 'Doris Giveaway'}
+                </span>
+                <div className="track-coupon-code-row">
+                  <strong className="track-coupon-code">{ticket.ticketCode}</strong>
+                  <span className="track-coupon-status">
+                    {ticket.status === 'active' ? 'Entered in Draw' : 'Voided'}
+                  </span>
+                </div>
+                <span className="track-coupon-sub">
+                  {ticket.customerName ? `${ticket.customerName} · ` : ''}
+                  Bill {ticket.orderNumber} · {money(ticket.orderTotal)} · {formatShortDate(ticket.issuedAt)}
+                  {ticket.status === 'voided' && ticket.voidReason ? ` · ${ticket.voidReason}` : ''}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="track-copy-btn"
+                onClick={() => handleCopy(ticket.ticketCode)}
+              >
+                {copiedCode === ticket.ticketCode ? 'Copied ✓' : 'Copy Code'}
+              </button>
+            </div>
+          ))}
         </div>
       )}
 

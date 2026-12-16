@@ -201,6 +201,16 @@ export function ProductFormSkeleton() {
   )
 }
 
+export function ProductCardGridSkeleton({ count = 9 }) {
+  return (
+    <div className="admin-img-grid cols-3" aria-busy="true" aria-label="Loading products">
+      {Array.from({ length: count }).map((_, i) => (
+        <Skeleton key={i} className="admin-img-card-sk" />
+      ))}
+    </div>
+  )
+}
+
 export function AdminShellSkeleton() {
   return (
     <div className="sk-admin-shell" aria-busy="true" aria-label="Loading admin panel">

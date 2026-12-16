@@ -209,7 +209,6 @@ h1, h2, h3 {
   top: 0;
   right: 0;
 }
-.desktop-only-action { display: none; }
 
 .icon-btn {
   position: relative;
@@ -225,6 +224,8 @@ h1, h2, h3 {
 }
 .icon-btn:hover { background: var(--subtle); }
 .icon-btn.active { background: var(--ink); color: var(--on-ink); }
+.desktop-only-action,
+.icon-btn.desktop-only-action { display: none; }
 .mobile-menu {
   width: 38px;
   height: 38px;
@@ -1689,15 +1690,18 @@ h1, h2, h3 {
   border-color: rgba(229, 204, 166, 0.65);
 }
 .giveaway-compact-count strong {
-  font-family: var(--serif);
-  font-size: 32px;
-  line-height: 0.95;
-  font-weight: 700;
-  color: #f3dec0;
+  font-family: var(--sans);
+  font-size: 38px;
+  line-height: 0.9;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #f6e3c6;
+  text-shadow: 0 2px 12px rgba(229, 204, 166, 0.35);
 }
 .giveaway-compact-count span {
-  font-size: 15px;
-  color: rgba(250, 248, 245, 0.76);
+  font-size: 16px;
+  font-weight: 600;
+  color: rgba(250, 248, 245, 0.8);
 }
 :root[data-mode='dark'] .giveaway-compact-count strong { color: var(--champagne); }
 :root[data-mode='dark'] .giveaway-compact-count span { color: var(--muted); }
@@ -1813,8 +1817,8 @@ h1, h2, h3 {
     gap: 6px;
     flex-shrink: 0;
   }
-  .giveaway-compact-count strong { font-size: 26px; line-height: 0.95; }
-  .giveaway-compact-count span { font-size: 13px; }
+  .giveaway-compact-count strong { font-size: 30px; line-height: 0.9; }
+  .giveaway-compact-count span { font-size: 13.5px; }
   .giveaway-pct-badge { font-size: 9.5px; padding: 2px 6px; }
   .giveaway-bar { height: 7px; padding: 1px; }
   .giveaway-compact-foot {
@@ -3140,6 +3144,7 @@ h1, h2, h3 {
   letter-spacing: 0.05em;
 }
 .track-coupon-sub { font-size: 11.5px; color: var(--muted); }
+.track-coupon-ticket:not(.status-voided) .track-coupon-sub { color: rgba(250, 248, 245, 0.78); }
 .track-copy-btn {
   padding: 6px 12px;
   border-radius: 999px;
@@ -3626,7 +3631,8 @@ h1, h2, h3 {
 /* desktop */
 @media (min-width: 820px) {
   .mobile-menu { display: none; }
-  .desktop-only-action { display: grid; }
+  .desktop-only-action,
+  .icon-btn.desktop-only-action { display: grid; }
   .nav-links, .header-actions { display: flex; }
   .header-inner { max-width: none; padding: 10px 24px; }
   .header-actions { gap: 4px; margin-right: 0; }

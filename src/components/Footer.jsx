@@ -3,9 +3,9 @@ import { useStore } from '../context/StoreContext'
 import { useAuth } from '../context/AuthContext'
 
 export default function Footer() {
-  const { categoryNames, audience } = useStore()
+  const { topCategoryNames, audience } = useStore()
   const { isAdmin } = useAuth()
-  const shopCats = categoryNames.filter((c) => c !== 'All').slice(0, 4)
+  const shopCats = topCategoryNames.filter((c) => c !== 'All' && c !== 'New In').slice(0, 4)
 
   return (
     <footer className="footer">
@@ -41,6 +41,8 @@ export default function Footer() {
             <Link to="/wishlist">Saved Items</Link>
             <Link to="/checkout">Checkout</Link>
             <Link to="/shipping">Shipping &amp; Returns</Link>
+            <Link to="/terms">Terms &amp; Conditions</Link>
+            <Link to="/privacy">Privacy Policy</Link>
             <Link to="/admin">Admin</Link>
           </div>
           <div>

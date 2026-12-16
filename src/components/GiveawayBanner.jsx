@@ -81,7 +81,7 @@ export default function GiveawayBanner() {
             <span className="giveaway-live-dot" aria-hidden="true" />
             <strong>{campaign.title}</strong>
             <span className="giveaway-compact-rule">
-              1 Coupon on orders above {money(minOrder)}
+              1 Coupon on {money(minOrder)}+ online &amp; in-store
             </span>
           </div>
 
@@ -197,15 +197,15 @@ export default function GiveawayBanner() {
               <div className="giveaway-step-item">
                 <span>1</span>
                 <div>
-                  <strong>Order {money(minOrder)}+</strong>
-                  <p>Place any qualifying order on Doris.</p>
+                  <strong>Shop {money(minOrder)}+</strong>
+                  <p>Buy online or at our Kaloor store.</p>
                 </div>
               </div>
               <div className="giveaway-step-item">
                 <span>2</span>
                 <div>
                   <strong>Get 1 Coupon</strong>
-                  <p>Issued automatically once your order is delivered.</p>
+                  <p>Issued on online delivery or at the store counter.</p>
                 </div>
               </div>
               <div className="giveaway-step-item">
