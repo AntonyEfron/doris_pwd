@@ -254,3 +254,17 @@ export const ListViewIcon = (p) => (
     <line x1="3" x2="3.01" y1="18" y2="18" />
   </svg>
 )
+
+export const SparklesIcon = (p) => (
+  <svg {...base} {...p}>
+    <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
+    <path d="M5 3v4M19 17v4M3 5h4M17 19h4" />
+  </svg>
+)
+
+export const CameraIcon = (p) => (
+  <svg {...base} {...p}>
+    <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+    <circle cx="12" cy="13" r="3" />
+  </svg>
+)

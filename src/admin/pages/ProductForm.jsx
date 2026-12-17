@@ -6,6 +6,7 @@ import { useStore } from '../../context/StoreContext'
 import { ProductFormSkeleton } from '../../components/Skeletons'
 import {
   ArrowLeftIcon,
+  CameraIcon,
   CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -16,6 +17,7 @@ import {
   PackageIcon,
   PlusIcon,
   SearchIcon,
+  SparklesIcon,
   StarIcon,
   TrashIcon,
   UploadIcon,
@@ -26,6 +28,23 @@ import {
   SwitchToggle,
   resolveColorHex,
 } from '../components/AdminUI'
+
+const DEFAULT_LETTER_SIZES = ['S', 'M', 'L', 'XL']
+const DEFAULT_NUMERIC_SIZES = ['26', '28', '30', '32', '34', '36']
+const LETTER_QUICK_ADD = ['XS', 'XXL', '3XL', 'FREE']
+const NUMERIC_QUICK_ADD = ['24', '38', '40', '42']
+
+function makeDefaultSizeRows(mode = 'letter') {
+  const list = mode === 'numeric' ? DEFAULT_NUMERIC_SIZES : mode === 'letter' ? DEFAULT_LETTER_SIZES : []
+  return list.map((size) => ({ size, stock: '', sku: '' }))
+}
+
+function slugToken(val) {
+  return String(val || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '') || 'VAR'
+}
 
 const SIZE_QUICK_VALUES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'Free Size']
 const COLOR_QUICK_VALUES = [
@@ -69,6 +88,109 @@ const EMPTY_PRODUCT = {
   tags: [],
   images: [],
   options: [],
+}
+
+const MAX_UPLOAD_DIMENSION = 1800
+const COMPRESS_SIZE_THRESHOLD = 900 * 1024 // ~900 KB
+const CLIENT_MAX_FILE_BYTES = 24 * 1024 * 1024 // slightly under server 25 MB limit
+const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|heic|heif|avif|bmp|tiff?)$/i
+
+function isValidImageUrl(raw) {
+  const val = String(raw || '').trim()
+  if (!val) return false
+  if (val.startsWith('/') && !val.startsWith('//')) return true
+  try {
+    const parsed = new URL(val)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+async function optimizeMobileImage(file) {
+  if (!file || file.size === 0) {
+    throw new Error(`"${file?.name || 'Photo'}" is empty (0 bytes). Re-select from device.`)
+  }
+  const mime = String(file.type || '').toLowerCase()
+  const looksLikeImage = mime.startsWith('image/') || ((!mime || mime === 'application/octet-stream') && IMAGE_EXT_RE.test(file.name || ''))
+  if (!looksLikeImage) {
+    throw new Error(`"${file.name || 'File'}" is not a supported image.`)
+  }
+
+  // Skip resizing already-small standard images or animated GIFs
+  const isStandardWeb = mime === 'image/jpeg' || mime === 'image/jpg' || mime === 'image/webp' || mime === 'image/png'
+  if (mime === 'image/gif' || (isStandardWeb && file.size <= COMPRESS_SIZE_THRESHOLD)) {
+    return file
+  }
+
+  // Resize/compress large iPhone/Android camera photos in-browser so they don't hit Cloudinary's 10 MB limit
+  let bitmap = null
+  let objectUrl = ''
+  try {
+    let source = null
+    let width = 0
+    let height = 0
+
+    if (typeof createImageBitmap === 'function') {
+      try {
+        bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+      } catch {
+        bitmap = await createImageBitmap(file)
+      }
+      source = bitmap
+      width = bitmap.width
+      height = bitmap.height
+    } else {
+      objectUrl = URL.createObjectURL(file)
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image()
+        el.onload = () => resolve(el)
+        el.onerror = () => reject(new Error('Image decode failed'))
+        el.src = objectUrl
+      })
+      source = img
+      width = img.naturalWidth || img.width
+      height = img.naturalHeight || img.height
+    }
+
+    if (!width || !height) return file
+
+    const scale = Math.min(1, MAX_UPLOAD_DIMENSION / Math.max(width, height))
+    const targetW = Math.max(1, Math.round(width * scale))
+    const targetH = Math.max(1, Math.round(height * scale))
+
+    // If no resizing needed and already under 4 MB standard format, keep original
+    if (scale === 1 && isStandardWeb && file.size <= 4 * 1024 * 1024) {
+      return file
+    }
+
+    const canvas = document.createElement('canvas')
+    canvas.width = targetW
+    canvas.height = targetH
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return file
+    ctx.drawImage(source, 0, 0, targetW, targetH)
+
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.86))
+    if (!blob) return file
+
+    // Only swap if compressed result is actually smaller or original wasn't JPEG/WebP/PNG
+    if (blob.size >= file.size && isStandardWeb && file.size <= 8 * 1024 * 1024) {
+      return file
+    }
+
+    const baseName = (file.name || 'photo').replace(/\.[^.]+$/, '')
+    return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' })
+  } catch {
+    // Browser couldn't decode (e.g. HEIC on Android Chrome) — upload original for Cloudinary to process
+    if (file.size > CLIENT_MAX_FILE_BYTES) {
+      throw new Error(`"${file.name}" is too large (${(file.size / (1024 * 1024)).toFixed(1)} MB). Max is 24 MB.`)
+    }
+    return file
+  } finally {
+    if (bitmap && typeof bitmap.close === 'function') bitmap.close()
+    if (objectUrl) URL.revokeObjectURL(objectUrl)
+  }
 }
 
 function buildSkuPrefix(name, sku) {
@@ -169,16 +291,15 @@ function OptionChipInput({ option, onUpdateValues }) {
         </div>
       )}
 
-      <div className="admin-toolbar" style={{ gap: 8 }}>
+      <div className="admin-inline-row">
         <input
           className="admin-input"
-          style={{ flex: '1 1 180px' }}
           placeholder={
             isSizeOpt
-              ? 'Type size (e.g. XS, S, M) and press Enter'
+              ? 'Add size (e.g. XS, S, M)'
               : isColorOpt
-                ? 'Type color (e.g. Ivory, Noir) and press Enter'
-                : 'Type choice and press Enter (or comma-separated)'
+                ? 'Add color (e.g. Ivory, Noir)'
+                : 'Type choice (or comma-separated)'
           }
           value={draft}
           onChange={(e) => {
@@ -198,7 +319,7 @@ function OptionChipInput({ option, onUpdateValues }) {
         />
         <button
           type="button"
-          className="admin-btn admin-btn-secondary"
+          className="admin-btn admin-btn-secondary admin-btn-sm"
           disabled={!draft.trim()}
           onClick={() => addValues(draft)}
         >
@@ -207,8 +328,8 @@ function OptionChipInput({ option, onUpdateValues }) {
       </div>
 
       {isSizeOpt && (
-        <div className="admin-chip-row">
-          <span className="muted" style={{ fontSize: 11.5 }}>Quick sizes:</span>
+        <div className="admin-chip-row admin-chip-compact">
+          <span className="muted" style={{ fontSize: 11 }}>Quick:</span>
           {SIZE_QUICK_VALUES.map((sz) => {
             const active = option.values.some((v) => v.toLowerCase() === sz.toLowerCase())
             return (
@@ -226,8 +347,8 @@ function OptionChipInput({ option, onUpdateValues }) {
       )}
 
       {isColorOpt && (
-        <div className="admin-chip-row">
-          <span className="muted" style={{ fontSize: 11.5 }}>Quick colors:</span>
+        <div className="admin-chip-row admin-chip-compact">
+          <span className="muted" style={{ fontSize: 11 }}>Quick:</span>
           {COLOR_QUICK_VALUES.map((clr) => {
             const active = option.values.some((v) => v.toLowerCase() === clr.toLowerCase())
             const dotColor = resolveColorHex(clr)
@@ -258,7 +379,7 @@ export default function ProductForm() {
 
   const [form, setForm] = useState(EMPTY_PRODUCT)
   const [productSlug, setProductSlug] = useState('')
-  const [productMode, setProductMode] = useState('simple') // 'simple' | 'variants'
+  const [productMode, setProductMode] = useState(() => (isEdit ? 'simple' : 'variants')) // 'simple' | 'variants'
   const [categories, setCategories] = useState([])
   const [brands, setBrands] = useState([])
   const [variants, setVariants] = useState([])
@@ -268,15 +389,28 @@ export default function ProductForm() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [uploadingImages, setUploadingImages] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState('')
+  const [analyzingAi, setAnalyzingAi] = useState(false)
+  const [aiStatusText, setAiStatusText] = useState('')
+  const [aiSummary, setAiSummary] = useState(null)
   const [variantBusy, setVariantBusy] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(() => location.state?.flashSuccess || '')
 
   // Media URL adder
   const [urlInput, setUrlInput] = useState('')
+  const [urlError, setUrlError] = useState('')
   const [tagDraft, setTagDraft] = useState('')
 
-  // Variant setup on NEW product creation
+  // Flashfits-style Size & Stock setup on NEW product creation
+  const [sizeMode, setSizeMode] = useState('letter') // 'letter' | 'numeric' | 'custom'
+  const [sizeRows, setSizeRows] = useState(() => makeDefaultSizeRows('letter'))
+  const [hasCustomSizeSku, setHasCustomSizeSku] = useState(false)
+  const [newColors, setNewColors] = useState([])
+  const [newColorDraft, setNewColorDraft] = useState('')
+  const [showColorsBox, setShowColorsBox] = useState(false)
+
+  // Variant setup on NEW product creation (legacy fallback state for edit/reference)
   const [autoGenerateOnCreate, setAutoGenerateOnCreate] = useState(true)
   const [createVariantDefaults, setCreateVariantDefaults] = useState({
     skuPrefix: '',
@@ -392,8 +526,15 @@ export default function ProductForm() {
       } else {
         setForm(EMPTY_PRODUCT)
         setProductSlug('')
-        setProductMode('simple')
+        setProductMode('variants')
         setSavedOptions([])
+        setSizeMode('letter')
+        setSizeRows(makeDefaultSizeRows('letter'))
+        setHasCustomSizeSku(false)
+        setNewColors([])
+        setNewColorDraft('')
+        setShowColorsBox(false)
+        setAiSummary(null)
         setCreateVariantDefaults({ skuPrefix: '', price: '', stock: 10 })
         syncVariantsState([])
       }
@@ -433,21 +574,41 @@ export default function ProductForm() {
       ? Math.round(((numBase - numSale) / numBase) * 100)
       : 0
 
+  const formImages = Array.isArray(form?.images) ? form.images : []
+  const formTags = Array.isArray(form?.tags) ? form.tags : []
+  const formOptions = Array.isArray(form?.options) ? form.options : []
+
   const cleanOptions = useMemo(
     () =>
-      form.options
+      formOptions
         .map((o) => ({
-          name: o.name.trim(),
-          values: o.values.map((v) => v.trim()).filter(Boolean),
+          name: String(o?.name || '').trim(),
+          values: (o?.values || []).map((v) => String(v || '').trim()).filter(Boolean),
         }))
         .filter((o) => o.name && o.values.length > 0),
-    [form.options]
+    [formOptions]
   )
 
   const combinationCount = useMemo(() => {
     if (cleanOptions.length === 0) return 0
     return cleanOptions.reduce((acc, o) => acc * o.values.length, 1)
   }, [cleanOptions])
+
+  const newVariantPlan = useMemo(() => {
+    const cleanSizes = sizeRows
+      .map((r) => ({
+        size: String(r.size || '').trim(),
+        stock: Math.max(0, Math.trunc(Number(r.stock) || 0)),
+        sku: String(r.sku || '').trim(),
+      }))
+      .filter((r) => r.size)
+    const cleanColors = newColors.map((c) => String(c || '').trim()).filter(Boolean)
+    const count =
+      cleanSizes.length > 0 && cleanColors.length > 0
+        ? cleanSizes.length * cleanColors.length
+        : cleanSizes.length || cleanColors.length
+    return { cleanSizes, cleanColors, count }
+  }, [sizeRows, newColors])
 
   const optionsChanged = useMemo(() => {
     if (!isEdit) return false
@@ -498,39 +659,72 @@ export default function ProductForm() {
 
   // Image handlers
   const handleMultiFileUpload = async (fileList) => {
-    const files = Array.from(fileList || [])
-    if (files.length === 0) return
+    const allFiles = Array.from(fileList || [])
+    if (allFiles.length === 0) return
+
+    const batch = allFiles.slice(0, 8)
+    const skippedCount = allFiles.length - batch.length
+
     setUploadingImages(true)
+    setUploadProgress(`Preparing ${batch.length} photo${batch.length > 1 ? 's' : ''}...`)
     setError('')
+
+    const failedMessages = []
+    let uploadedCount = 0
+
     try {
-      const fd = new FormData()
-      for (const f of files.slice(0, 8)) fd.append('images', f)
-      fd.append('folder', 'doris/products')
-      const res = await apiUpload('/uploads/images', fd)
-      const uploaded = (res?.data?.images || []).map((img) => ({
-        url: img.optimizedUrl || img.url,
-        alt: form.name || '',
-        isPrimary: false,
-      }))
-      if (uploaded.length > 0) {
-        setForm((prev) => {
-          const merged = [...prev.images, ...uploaded]
-          if (!merged.some((x) => x.isPrimary) && merged[0]) {
-            merged[0] = { ...merged[0], isPrimary: true }
+      for (let i = 0; i < batch.length; i += 1) {
+        const rawFile = batch[i]
+        setUploadProgress(`Uploading ${i + 1} of ${batch.length}...`)
+        try {
+          const readyFile = await optimizeMobileImage(rawFile)
+          const fd = new FormData()
+          fd.append('images', readyFile)
+          fd.append('folder', 'doris/products')
+          const res = await apiUpload('/uploads/images', fd)
+          const uploaded = (res?.data?.images || []).map((img) => ({
+            url: img.optimizedUrl || img.url,
+            alt: form.name || '',
+            isPrimary: false,
+          }))
+          if (uploaded.length > 0) {
+            uploadedCount += uploaded.length
+            setForm((prev) => {
+              const merged = [...prev.images, ...uploaded]
+              if (!merged.some((x) => x.isPrimary) && merged[0]) {
+                merged[0] = { ...merged[0], isPrimary: true }
+              }
+              return { ...prev, images: merged }
+            })
           }
-          return { ...prev, images: merged }
-        })
+        } catch (err) {
+          failedMessages.push(`${rawFile.name || `Photo ${i + 1}`}: ${err.message || 'Upload failed'}`)
+        }
       }
-    } catch (err) {
-      setError(err.message || 'Image upload failed')
+
+      if (failedMessages.length > 0) {
+        setError(
+          uploadedCount > 0
+            ? `Uploaded ${uploadedCount} photo(s), but ${failedMessages.length} failed (${failedMessages[0]})`
+            : failedMessages[0]
+        )
+      } else if (skippedCount > 0) {
+        setError(`Uploaded the first 8 photos (${skippedCount} extra file(s) skipped — max 8 at once).`)
+      }
     } finally {
       setUploadingImages(false)
+      setUploadProgress('')
     }
   }
 
   const handleAddImageUrl = () => {
     const trimmed = urlInput.trim()
     if (!trimmed) return
+    if (!isValidImageUrl(trimmed)) {
+      setUrlError('Enter a valid image URL starting with https://, http://, or /')
+      return
+    }
+    setUrlError('')
     setForm((prev) => {
       const hasPrimary = prev.images.some((x) => x.isPrimary)
       return {
@@ -542,6 +736,86 @@ export default function ProductForm() {
       }
     })
     setUrlInput('')
+  }
+
+  // Gemini Flash AI Photo Auto-Fill
+  const handleAiAnalyzePhoto = async (fileList) => {
+    const file = fileList?.[0]
+    if (!file) return
+
+    setAnalyzingAi(true)
+    setAiStatusText('Optimizing photo...')
+    setError('')
+    setSuccess('')
+
+    try {
+      const readyFile = await optimizeMobileImage(file)
+      setAiStatusText('Analyzing with Gemini Flash...')
+
+      const aiFd = new FormData()
+      aiFd.append('image', readyFile)
+
+      const aiRes = await apiUpload('/products/ai-analyze', aiFd)
+      const meta = aiRes?.data
+      if (!meta) {
+        throw new Error('Empty response from AI analyzer')
+      }
+
+      setForm((prev) => ({
+        ...prev,
+        name: meta.name || prev.name,
+        shortDescription: meta.shortDescription || prev.shortDescription,
+        description: meta.description || prev.description,
+        gender: meta.gender || prev.gender,
+        category: meta.categoryId || prev.category,
+        subCategory: meta.subCategoryId || '',
+        tags: Array.isArray(meta.tags) && meta.tags.length > 0 ? meta.tags : prev.tags,
+      }))
+
+      if (meta.categoryId || meta.subCategoryId) {
+        checkAutoDetectSizeMode(meta.categoryId, meta.subCategoryId)
+      }
+
+      setAiSummary({
+        categoryName: meta.categoryName || '',
+        subCategoryName: meta.subCategoryName || '',
+        colorName: meta.color?.name || '',
+        colorHex: meta.color?.hex || '',
+      })
+
+      // Also attach this photo to Product Photos in the background if Cloudinary is configured
+      try {
+        setAiStatusText('Uploading cover photo...')
+        const imgFd = new FormData()
+        imgFd.append('images', readyFile)
+        imgFd.append('folder', 'doris/products')
+        const upRes = await apiUpload('/uploads/images', imgFd)
+        const uploaded = (upRes?.data?.images || []).map((img) => ({
+          url: img.optimizedUrl || img.url,
+          alt: meta.name || '',
+          isPrimary: false,
+        }))
+        if (uploaded.length > 0) {
+          setForm((prev) => {
+            const prevImages = Array.isArray(prev?.images) ? prev.images : []
+            const merged = [...uploaded, ...prevImages]
+            return {
+              ...prev,
+              images: merged.map((item, idx) => ({ ...item, isPrimary: idx === 0 })),
+            }
+          })
+        }
+      } catch {
+        // Non-blocking: keep AI auto-filled fields even if Cloudinary upload isn't configured yet
+      }
+
+      setSuccess('AI filled product details from photo. Review, set price & stock, and create!')
+    } catch (err) {
+      setError(err.message || 'AI photo analysis failed')
+    } finally {
+      setAnalyzingAi(false)
+      setAiStatusText('')
+    }
   }
 
   const moveImage = (idx, dir) => {
@@ -572,7 +846,100 @@ export default function ProductForm() {
     })
   }
 
-  // Option preset helpers
+  // Flashfits-style Size helpers for NEW product
+  const changeSizeMode = (nextMode) => {
+    setSizeMode(nextMode)
+    const defaults =
+      nextMode === 'numeric'
+        ? DEFAULT_NUMERIC_SIZES
+        : nextMode === 'letter'
+          ? DEFAULT_LETTER_SIZES
+          : []
+    setSizeRows((prev) => {
+      if (defaults.length === 0) {
+        return prev.length > 0 ? prev : [{ size: '', stock: '', sku: '' }]
+      }
+      const mapped = defaults.map((sz, idx) => ({
+        size: sz,
+        stock: prev[idx]?.stock ?? '',
+        sku: prev[idx]?.sku ?? '',
+      }))
+      if (prev.length > defaults.length) {
+        for (let i = defaults.length; i < prev.length; i += 1) {
+          mapped.push(prev[i])
+        }
+      }
+      return mapped
+    })
+  }
+
+  const addSizeRow = (preferredSize = '') => {
+    setSizeRows((prev) => {
+      let nextSize = typeof preferredSize === 'string' ? preferredSize.trim() : ''
+      if (!nextSize) {
+        if (sizeMode === 'numeric') {
+          const nums = prev.map((r) => parseInt(r.size, 10)).filter((n) => !Number.isNaN(n))
+          const maxNum = nums.length > 0 ? Math.max(...nums) : 34
+          nextSize = String(maxNum + 2)
+        } else if (sizeMode === 'letter') {
+          const run = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL']
+          const existing = new Set(prev.map((r) => String(r.size || '').trim().toUpperCase()))
+          nextSize = run.find((s) => !existing.has(s)) || ''
+        }
+      }
+      return [...prev, { size: nextSize, stock: '', sku: '' }]
+    })
+  }
+
+  const updateSizeRow = (idx, field, value) => {
+    setSizeRows((prev) => prev.map((row, i) => (i === idx ? { ...row, [field]: value } : row)))
+  }
+
+  const removeSizeRow = (idx) => {
+    setSizeRows((prev) => prev.filter((_, i) => i !== idx))
+  }
+
+  const toggleNewColor = (clr) => {
+    setNewColors((prev) =>
+      prev.some((c) => c.toLowerCase() === clr.toLowerCase())
+        ? prev.filter((c) => c.toLowerCase() !== clr.toLowerCase())
+        : [...prev, clr]
+    )
+  }
+
+  const addNewColorFromDraft = (raw) => {
+    const items = String(raw || '')
+      .split(',')
+      .map((c) => c.trim())
+      .filter(Boolean)
+    if (items.length === 0) return
+    setNewColors((prev) => {
+      const seen = new Set(prev.map((c) => c.toLowerCase()))
+      const merged = [...prev]
+      for (const item of items) {
+        if (!seen.has(item.toLowerCase())) {
+          seen.add(item.toLowerCase())
+          merged.push(item)
+        }
+      }
+      return merged
+    })
+    setNewColorDraft('')
+  }
+
+  const checkAutoDetectSizeMode = (catId, subCatId) => {
+    if (isEdit) return
+    const hasFilledStock = sizeRows.some((r) => r.stock !== '' && Number(r.stock) > 0)
+    if (hasFilledStock) return
+    const cat = categories.find((c) => c._id === catId)
+    const sub = categories.find((c) => c._id === subCatId)
+    const combined = `${cat?.name || ''} ${sub?.name || ''}`.toLowerCase()
+    if (/jeans|denim|trouser|pant|chinos|bottomwear/i.test(combined) && sizeMode !== 'numeric') {
+      changeSizeMode('numeric')
+    }
+  }
+
+  // Option preset helpers (used on edit)
   const addOptionPreset = (presetType) => {
     setProductMode('variants')
     setForm((prev) => {
@@ -628,6 +995,10 @@ export default function ProductForm() {
       window.scrollTo({ top: 0, behavior: 'smooth' })
     }
 
+    if (uploadingImages || analyzingAi) {
+      failWith('Please wait for photo processing to finish.')
+      return
+    }
     if (form.name.trim().length < 2) {
       failWith('Product name must be at least 2 characters.')
       return
@@ -653,9 +1024,44 @@ export default function ProductForm() {
       return
     }
 
+    if (!isEdit && productMode === 'variants') {
+      const seenSizes = new Set()
+      for (const row of newVariantPlan.cleanSizes) {
+        const key = row.size.toLowerCase()
+        if (seenSizes.has(key)) {
+          failWith(`Duplicate size "${row.size}". Keep each size unique.`)
+          return
+        }
+        seenSizes.add(key)
+      }
+      if (newVariantPlan.count === 0) {
+        failWith('Add at least one size.')
+        return
+      }
+    }
+
+    const pendingUrl = urlInput.trim()
+    if (pendingUrl && !isValidImageUrl(pendingUrl)) {
+      setUrlError('Enter a valid image URL starting with https://, http://, or /')
+      failWith('The pasted image URL is invalid. Fix or clear it before saving.')
+      return
+    }
+
     setSaving(true)
 
-    const cleanImages = form.images
+    const imagesWithPending = pendingUrl
+      ? [
+          ...formImages,
+          { url: pendingUrl, alt: (form.name || '').trim(), isPrimary: formImages.length === 0 },
+        ]
+      : formImages
+    if (pendingUrl) {
+      setForm((prev) => ({ ...prev, images: imagesWithPending }))
+      setUrlInput('')
+      setUrlError('')
+    }
+
+    const cleanImages = imagesWithPending
       .filter((img) => img.url && img.url.trim())
       .map((img, idx, arr) => ({
         url: img.url.trim(),
@@ -663,8 +1069,23 @@ export default function ProductForm() {
         isPrimary: arr.some((x) => x.isPrimary) ? Boolean(img.isPrimary) : idx === 0,
       }))
 
-    const effectiveOptions =
-      productMode === 'simple' && variants.length === 0 ? [] : cleanOptions
+    let effectiveOptions = []
+    if (isEdit) {
+      effectiveOptions = productMode === 'simple' && variants.length === 0 ? [] : cleanOptions
+    } else if (productMode === 'variants') {
+      if (newVariantPlan.cleanSizes.length > 0) {
+        effectiveOptions.push({
+          name: 'Size',
+          values: newVariantPlan.cleanSizes.map((r) => r.size),
+        })
+      }
+      if (newVariantPlan.cleanColors.length > 0) {
+        effectiveOptions.push({
+          name: 'Color',
+          values: newVariantPlan.cleanColors,
+        })
+      }
+    }
 
     const payload = {
       name: form.name.trim(),
@@ -700,32 +1121,61 @@ export default function ProductForm() {
         const created = res?.data?.product
 
         let flashMsg = `Created "${created.name}".`
-        if (
-          productMode === 'variants' &&
-          autoGenerateOnCreate &&
-          effectiveOptions.length > 0
-        ) {
+        if (!isEdit && productMode === 'variants' && newVariantPlan.count > 0) {
           try {
-            const prefix =
-              createVariantDefaults.skuPrefix.trim() ||
-              buildSkuPrefix(form.name, form.sku)
-            const varBody = {
-              skuPrefix: prefix,
-              stock: Math.max(0, Number(createVariantDefaults.stock) || 0),
-              price:
-                createVariantDefaults.price !== ''
-                  ? Number(createVariantDefaults.price)
-                  : Number(form.basePrice),
+            const basePrefix = form.sku.trim()
+              ? buildSkuPrefix(form.name, form.sku)
+              : `${buildSkuPrefix(form.name, '')}-${String(created._id).slice(-4).toUpperCase()}`
+            const vPrice = Number(form.basePrice)
+            const vSale = hasSaleInput ? Number(form.salePrice) : null
+            const variantPayloads = []
+
+            if (newVariantPlan.cleanSizes.length > 0 && newVariantPlan.cleanColors.length > 0) {
+              for (const clr of newVariantPlan.cleanColors) {
+                for (const row of newVariantPlan.cleanSizes) {
+                  const autoSku = `${basePrefix}-${slugToken(clr)}-${slugToken(row.size)}`
+                  variantPayloads.push({
+                    sku: hasCustomSizeSku && row.sku ? `${row.sku}-${slugToken(clr)}` : autoSku,
+                    optionValues: [
+                      { name: 'Size', value: row.size },
+                      { name: 'Color', value: clr },
+                    ],
+                    price: vPrice,
+                    salePrice: vSale,
+                    stock: row.stock,
+                  })
+                }
+              }
+            } else if (newVariantPlan.cleanSizes.length > 0) {
+              for (const row of newVariantPlan.cleanSizes) {
+                variantPayloads.push({
+                  sku: hasCustomSizeSku && row.sku ? row.sku : `${basePrefix}-${slugToken(row.size)}`,
+                  optionValues: [{ name: 'Size', value: row.size }],
+                  price: vPrice,
+                  salePrice: vSale,
+                  stock: row.stock,
+                })
+              }
+            } else {
+              for (const clr of newVariantPlan.cleanColors) {
+                variantPayloads.push({
+                  sku: `${basePrefix}-${slugToken(clr)}`,
+                  optionValues: [{ name: 'Color', value: clr }],
+                  price: vPrice,
+                  salePrice: vSale,
+                  stock: Math.max(0, Number(form.stock) || 0),
+                })
+              }
             }
-            if (hasSaleInput) varBody.salePrice = Number(form.salePrice)
-            const bulkRes = await apiFetch(`/products/${created._id}/variants/bulk`, {
-              method: 'POST',
-              body: varBody,
-            })
-            const count = bulkRes?.data?.createdCount ?? 0
-            flashMsg = `Created "${created.name}" with ${count} variant(s) ready!`
+
+            await Promise.all(
+              variantPayloads.map((vp) =>
+                apiFetch(`/products/${created._id}/variants`, { method: 'POST', body: vp })
+              )
+            )
+            flashMsg = `Created "${created.name}" with ${variantPayloads.length} size/variant(s) ready!`
           } catch (varErr) {
-            flashMsg = `Created "${created.name}", but auto-generating variants failed: ${varErr.message}`
+            flashMsg = `Created "${created.name}", but creating size variants failed: ${varErr.message}`
           }
         }
 
@@ -906,23 +1356,23 @@ export default function ProductForm() {
   }
 
   const primaryPreviewImg =
-    (form.images.find((i) => i.isPrimary) || form.images[0])?.url || ''
+    (formImages.find((i) => i.isPrimary) || formImages[0])?.url || ''
   const previewEffective =
     !saleInvalid && hasSaleInput && numSale < numBase ? numSale : numBase || 0
 
   return (
     <>
       {/* Header */}
-      <div className="admin-head">
-        <div>
-          <h1>{isEdit ? form.name || 'Edit Product' : 'Add New Product'}</h1>
+      <div className="admin-head admin-product-head">
+        <div style={{ minWidth: 0 }}>
+          <h1>{isEdit ? form.name || 'Edit Product' : 'Add Product'}</h1>
           <p className="admin-sub">
             {isEdit
               ? 'Edit product info, photos, pricing, or variant stock & SKUs.'
               : 'Fill in product details, upload photos, and optionally auto-generate size/color variants.'}
           </p>
         </div>
-        <div className="admin-actions">
+        <div className="admin-actions" style={{ flex: 'none' }}>
           {isEdit && productSlug && (
             <Link
               to={`/product/${productSlug}`}
@@ -931,18 +1381,18 @@ export default function ProductForm() {
               className="admin-btn admin-btn-secondary admin-btn-sm"
             >
               <ExternalLinkIcon width={14} height={14} />
-              <span>View Live</span>
+              <span>Live</span>
             </Link>
           )}
           <Link to="/admin/products" className="admin-btn admin-btn-secondary admin-btn-sm">
             <ArrowLeftIcon width={15} height={15} />
-            <span>Products</span>
+            <span>Back</span>
           </Link>
           <button
             type="submit"
             form="product-main-form"
             className="admin-btn admin-btn-sm admin-desktop-only-flex"
-            disabled={saving || saleInvalid}
+            disabled={saving || uploadingImages || analyzingAi || saleInvalid}
           >
             <CheckIcon width={15} height={15} />
             <span>{saving ? 'Saving...' : isEdit ? 'Save Changes' : 'Create Product'}</span>
@@ -954,11 +1404,18 @@ export default function ProductForm() {
       <div className="admin-form-jumpbar">
         <div className="admin-tabs-scroll">
           {[
-            { id: 'sec-details', label: '1. Details' },
-            { id: 'sec-photos', label: `2. Photos (${form.images.length})` },
-            { id: 'sec-pricing', label: '3. Pricing & Stock' },
-            { id: 'sec-variants', label: `4. Variants${variants.length ? ` (${variants.length})` : ''}` },
-            { id: 'sec-org', label: '5. Category & Tags' },
+            { id: 'sec-photos', label: `Photos${formImages.length ? ` (${formImages.length})` : ''}` },
+            { id: 'sec-pricing', label: 'Pricing' },
+            {
+              id: 'sec-variants',
+              label: !isEdit
+                ? productMode === 'variants' && newVariantPlan.cleanSizes.length > 0
+                  ? `Sizes (${newVariantPlan.cleanSizes.length})`
+                  : 'Sizes'
+                : `Variants${variants.length ? ` (${variants.length})` : cleanOptions.length ? ` (${combinationCount})` : ''}`,
+            },
+            { id: 'sec-details', label: 'Details' },
+            { id: 'sec-org', label: 'Category' },
           ].map((sec) => (
             <button
               key={sec.id}
@@ -978,7 +1435,867 @@ export default function ProductForm() {
       <form id="product-main-form" onSubmit={handleProductSubmit} className="admin-product-layout">
         {/* MAIN COLUMN */}
         <div className="admin-product-col">
-          {/* 1. Details */}
+          {/* AI Auto-Fill from Photo (New Product) */}
+          {!isEdit && (
+            <section className="admin-card admin-ai-card">
+              <div className="admin-ai-head">
+                <div className="admin-ai-badge">
+                  <SparklesIcon width={14} height={14} />
+                  <span>Gemini AI Auto-Fill</span>
+                </div>
+                {analyzingAi && (
+                  <span className="admin-ai-status">{aiStatusText || 'Analyzing...'}</span>
+                )}
+              </div>
+
+              <p className="admin-ai-desc">
+                Snap or pick a photo — AI fills title, summary, description, category &amp; tags automatically.
+              </p>
+
+              <div className="admin-compact-2">
+                <label className={`admin-btn admin-btn-sm admin-ai-btn ${analyzingAi ? 'is-busy' : ''}`}>
+                  <CameraIcon width={15} height={15} />
+                  <span>{analyzingAi ? 'Working...' : 'Take Photo'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    hidden
+                    disabled={analyzingAi || uploadingImages}
+                    onChange={(e) => {
+                      handleAiAnalyzePhoto(e.target.files)
+                      e.target.value = ''
+                    }}
+                  />
+                </label>
+
+                <label className={`admin-btn admin-btn-secondary admin-btn-sm admin-ai-btn ${analyzingAi ? 'is-busy' : ''}`}>
+                  <ImageIcon width={15} height={15} />
+                  <span>{analyzingAi ? 'Working...' : 'From Gallery'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    disabled={analyzingAi || uploadingImages}
+                    onChange={(e) => {
+                      handleAiAnalyzePhoto(e.target.files)
+                      e.target.value = ''
+                    }}
+                  />
+                </label>
+              </div>
+
+              {aiSummary && (
+                <div className="admin-ai-summary">
+                  <div style={{ minWidth: 0 }}>
+                    <strong>AI Detected: </strong>
+                    <span>
+                      {aiSummary.categoryName || 'Apparel'}
+                      {aiSummary.subCategoryName ? ` › ${aiSummary.subCategoryName}` : ''}
+                      {aiSummary.colorName ? ` · ${aiSummary.colorName}` : ''}
+                    </span>
+                  </div>
+                  {aiSummary.colorName && (
+                    <button
+                      type="button"
+                      className="admin-chip"
+                      onClick={() => {
+                        if (!newColors.some((c) => c.toLowerCase() === aiSummary.colorName.toLowerCase())) {
+                          setNewColors((prev) => [...prev, aiSummary.colorName])
+                        }
+                        setShowColorsBox(true)
+                      }}
+                    >
+                      {aiSummary.colorHex && (
+                        <span className="admin-swatch-dot" style={{ background: aiSummary.colorHex }} />
+                      )}
+                      <span>
+                        {newColors.some((c) => c.toLowerCase() === aiSummary.colorName.toLowerCase())
+                          ? 'Color added'
+                          : `+ Color (${aiSummary.colorName})`}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* 1. Photos */}
+          <section id="sec-photos" className="admin-card admin-section-anchor">
+            <div className="admin-section-title">
+              <div>
+                <h2>Product Photos ({formImages.length})</h2>
+                <p>First or primary photo appears on store cards. Tap arrows to reorder.</p>
+              </div>
+            </div>
+
+            {/* Multi-file upload zone */}
+            <label className="admin-upload-drop admin-upload-compact">
+              <UploadIcon width={20} height={20} />
+              <div className="admin-upload-copy">
+                <strong>
+                  {uploadingImages ? (uploadProgress || 'Uploading photos...') : 'Upload photos from device'}
+                </strong>
+                <span className="muted">
+                  Auto-resized for mobile · up to 8 images
+                </span>
+              </div>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                disabled={uploadingImages}
+                onChange={(e) => {
+                  const files = e.target.files
+                  handleMultiFileUpload(files)
+                  e.target.value = ''
+                }}
+              />
+            </label>
+
+            {/* Paste image URL */}
+            <div className="admin-field" style={{ gap: 4 }}>
+              <div className="admin-inline-row">
+                <input
+                  className={`admin-input ${urlError ? 'has-error' : ''}`}
+                  placeholder="Or paste image URL (https://...)"
+                  value={urlInput}
+                  onChange={(e) => {
+                    setUrlInput(e.target.value)
+                    if (urlError) setUrlError('')
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      handleAddImageUrl()
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="admin-btn admin-btn-secondary admin-btn-sm"
+                  disabled={!urlInput.trim()}
+                  onClick={handleAddImageUrl}
+                >
+                  <PlusIcon width={14} height={14} />
+                  <span>Add</span>
+                </button>
+              </div>
+              {urlError && <span className="admin-hint-err">{urlError}</span>}
+            </div>
+
+            {/* Visual Photo Grid */}
+            {formImages.length > 0 && (
+              <div className="admin-media-grid">
+                {formImages.map((img, idx) => (
+                  <div
+                    key={`${img.url}-${idx}`}
+                    className={`admin-media-card ${img.isPrimary ? 'is-primary' : ''}`}
+                  >
+                    <div className="admin-media-thumb-wrap">
+                      <MediaThumbnail url={img.url} alt={img.alt || form.name} />
+                      {img.isPrimary ? (
+                        <span className="admin-media-primary-pill">Primary</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="admin-media-cover-btn"
+                          onClick={() => setPrimaryImage(idx)}
+                        >
+                          Set Cover
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="admin-media-card-body">
+                      <input
+                        className="admin-input"
+                        placeholder="Alt text (optional)"
+                        value={img.alt || ''}
+                        onChange={(e) =>
+                          setForm((f) => ({
+                            ...f,
+                            images: f.images.map((x, i) =>
+                              i === idx ? { ...x, alt: e.target.value } : x
+                            ),
+                          }))
+                        }
+                      />
+
+                      <div className="admin-media-card-foot">
+                        <div style={{ display: 'flex', gap: 2 }}>
+                          <button
+                            type="button"
+                            className="admin-icon-btn"
+                            style={{ width: 28, height: 28 }}
+                            disabled={idx === 0}
+                            title="Move earlier"
+                            aria-label="Move photo earlier"
+                            onClick={() => moveImage(idx, -1)}
+                          >
+                            <ChevronLeftIcon width={14} height={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-icon-btn"
+                            style={{ width: 28, height: 28 }}
+                            disabled={idx === formImages.length - 1}
+                            title="Move later"
+                            aria-label="Move photo later"
+                            onClick={() => moveImage(idx, 1)}
+                          >
+                            <ChevronRightIcon width={14} height={14} />
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          className="admin-icon-btn danger"
+                          style={{ width: 28, height: 28 }}
+                          title="Remove photo"
+                          aria-label="Remove photo"
+                          onClick={() => removeImage(idx)}
+                        >
+                          <TrashIcon width={14} height={14} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* 3. Pricing & Stock Mode */}
+          <section id="sec-pricing" className="admin-card admin-section-anchor">
+            <div className="admin-section-title" style={{ alignItems: 'center' }}>
+              <div>
+                <h2>Pricing &amp; Stock</h2>
+                <p>Set base pricing, optional sale discounts, and choose Simple vs. Variant stock.</p>
+              </div>
+              <select
+                id="prod-currency"
+                aria-label="Currency"
+                className="admin-select admin-currency-pill"
+                value={form.currency}
+                onChange={(e) => setForm((f) => ({ ...f, currency: e.target.value }))}
+              >
+                <option value="INR">INR (₹)</option>
+                <option value="USD">USD ($)</option>
+                <option value="EUR">EUR (€)</option>
+                <option value="GBP">GBP (£)</option>
+              </select>
+            </div>
+
+            <div className="admin-compact-2">
+              <div className="admin-field">
+                <label htmlFor="prod-base-price">Base Price *</label>
+                <div className="admin-input-group">
+                  <span className="admin-input-prefix">{currencySymbol.trim()}</span>
+                  <input
+                    id="prod-base-price"
+                    className="admin-input with-prefix"
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step="0.01"
+                    required
+                    placeholder="2999"
+                    value={form.basePrice}
+                    onChange={(e) => setForm((f) => ({ ...f, basePrice: e.target.value }))}
+                  />
+                </div>
+              </div>
+
+              <div className="admin-field">
+                <label htmlFor="prod-sale-price">Sale Price</label>
+                <div className="admin-input-group">
+                  <span className="admin-input-prefix">{currencySymbol.trim()}</span>
+                  <input
+                    id="prod-sale-price"
+                    className={`admin-input with-prefix ${saleInvalid ? 'has-error' : ''}`}
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step="0.01"
+                    placeholder="Optional"
+                    value={form.salePrice}
+                    onChange={(e) => setForm((f) => ({ ...f, salePrice: e.target.value }))}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {saleInvalid ? (
+              <span className="admin-hint-err">
+                Sale price cannot exceed base price ({formatMoney(numBase, form.currency)}).
+              </span>
+            ) : discountPct > 0 ? (
+              <span className="admin-hint-ok">
+                {discountPct}% OFF · Pay {formatMoney(numSale, form.currency)} (save{' '}
+                {formatMoney(numBase - numSale, form.currency)})
+              </span>
+            ) : null}
+
+            {/* Inventory Mode Switch (Edit Product only — New Product always uses Sizes & Stock) */}
+            {isEdit && (
+              <div className="admin-field">
+                <span className="admin-field-label">Inventory Mode</span>
+                <div className="admin-segmented">
+                  <button
+                    type="button"
+                    className={`admin-segmented-btn ${productMode === 'simple' ? 'active' : ''}`}
+                    onClick={() => setProductMode('simple')}
+                  >
+                    <PackageIcon width={14} height={14} />
+                    <span>Single Stock</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`admin-segmented-btn ${productMode === 'variants' ? 'active' : ''}`}
+                    onClick={() => setProductMode('variants')}
+                  >
+                    <LayersIcon width={14} height={14} />
+                    <span>Sizes / Colors</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isEdit && productMode === 'simple' ? (
+              <>
+                {variants.length > 0 && (
+                  <AlertBanner
+                    type="warn"
+                    message={`This product currently has ${variants.length} active variant(s). Stock is controlled by those variants until you delete them below.`}
+                  />
+                )}
+                <div className="admin-stock-grid">
+                  <div className="admin-field admin-col-span-mobile-2">
+                    <label htmlFor="prod-sku">SKU (optional)</label>
+                    <input
+                      id="prod-sku"
+                      className="admin-input"
+                      placeholder="e.g. DRS-SUIT-01"
+                      value={form.sku}
+                      onChange={(e) => setForm((f) => ({ ...f, sku: e.target.value }))}
+                    />
+                  </div>
+
+                  <div className="admin-field">
+                    <label htmlFor="prod-stock">Stock Qty</label>
+                    <div className="admin-stepper">
+                      <button
+                        type="button"
+                        disabled={Number(form.stock) <= 0}
+                        onClick={() =>
+                          setForm((f) => ({
+                            ...f,
+                            stock: Math.max(0, Number(f.stock || 0) - 1),
+                          }))
+                        }
+                        aria-label="Decrease stock"
+                      >
+                        −
+                      </button>
+                      <input
+                        id="prod-stock"
+                        type="number"
+                        min="0"
+                        value={form.stock}
+                        onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm((f) => ({
+                            ...f,
+                            stock: Math.max(0, Number(f.stock || 0)) + 1,
+                          }))
+                        }
+                        aria-label="Increase stock"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="admin-field">
+                    <label htmlFor="prod-low-stock">Low Alert</label>
+                    <input
+                      id="prod-low-stock"
+                      className="admin-input"
+                      type="number"
+                      min="0"
+                      value={form.lowStockThreshold}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, lowStockThreshold: e.target.value }))
+                      }
+                    />
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="admin-compact-2">
+                <div className="admin-field">
+                  <label htmlFor="prod-sku-var">SKU Prefix</label>
+                  <input
+                    id="prod-sku-var"
+                    className="admin-input"
+                    placeholder="e.g. DRS-SUIT"
+                    value={form.sku}
+                    onChange={(e) => setForm((f) => ({ ...f, sku: e.target.value }))}
+                  />
+                </div>
+                <div className="admin-field">
+                  <label htmlFor="prod-low-stock-var">Low Stock Alert</label>
+                  <input
+                    id="prod-low-stock-var"
+                    className="admin-input"
+                    type="number"
+                    min="0"
+                    value={form.lowStockThreshold}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, lowStockThreshold: e.target.value }))
+                    }
+                  />
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* 4. Sizes & Stock (New Product: Flashfits-style) or Variant Options (Edit Product) */}
+          <section id="sec-variants" className="admin-card admin-section-anchor">
+            {!isEdit ? (
+              <>
+                <div className="admin-section-title" style={{ alignItems: 'center' }}>
+                    <div>
+                      <h2>Sizes &amp; Stock Levels</h2>
+                      <p>Choose Standard, Numerical, or Custom sizes and enter stock for each.</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn-secondary admin-btn-sm"
+                      onClick={() => addSizeRow()}
+                    >
+                      <PlusIcon width={14} height={14} />
+                      <span>Add Size</span>
+                    </button>
+                  </div>
+
+                  {/* Size Mode Segmented Control (Standard / Numerical / Custom) */}
+                  <div className="admin-size-mode-tabs" role="radiogroup" aria-label="Size System">
+                    {[
+                      { id: 'letter', title: 'Standard', sub: 'S, M, L, XL' },
+                      { id: 'numeric', title: 'Numerical', sub: '26 - 36' },
+                      { id: 'custom', title: 'Custom', sub: 'Any size' },
+                    ].map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={sizeMode === tab.id}
+                        className={`admin-size-mode-tab ${sizeMode === tab.id ? 'active' : ''}`}
+                        onClick={() => changeSizeMode(tab.id)}
+                      >
+                        <span className="admin-size-mode-title">{tab.title}</span>
+                        <span className="admin-size-mode-sub">{tab.sub}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Quick Add Size Pills */}
+                  {(() => {
+                    const existingUpper = new Set(
+                      sizeRows.map((r) => String(r.size || '').trim().toUpperCase())
+                    )
+                    const quickList = (sizeMode === 'numeric' ? NUMERIC_QUICK_ADD : LETTER_QUICK_ADD).filter(
+                      (p) => !existingUpper.has(p)
+                    )
+                    if (quickList.length === 0) return null
+                    return (
+                      <div className="admin-chip-row admin-chip-compact admin-quick-size-scroll">
+                        <span className="muted" style={{ fontSize: 11, flex: 'none' }}>Quick add:</span>
+                        {quickList.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            className="admin-chip"
+                            onClick={() => addSizeRow(preset)}
+                          >
+                            + {preset}
+                          </button>
+                        ))}
+                      </div>
+                    )
+                  })()}
+
+                  {/* Optional Different SKU per Size Toggle */}
+                  <label className="admin-custom-sku-bar">
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 12.5, fontWeight: 700 }}>Different SKU per size</div>
+                      <div className="muted" style={{ fontSize: 11 }}>
+                        Auto-generated unless you enable custom codes
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={hasCustomSizeSku}
+                      onChange={(e) => setHasCustomSizeSku(e.target.checked)}
+                      style={{ width: 17, height: 17, cursor: 'pointer', flex: 'none' }}
+                    />
+                  </label>
+
+                  {/* Size | Stock | Delete Table */}
+                  <div className="admin-size-list">
+                    <div className={`admin-size-table-head ${hasCustomSizeSku ? 'has-sku' : ''}`}>
+                      <span className="admin-size-col-title">Size</span>
+                      <span className="admin-size-col-title">Stock</span>
+                      {hasCustomSizeSku && <span className="admin-size-col-title">Size SKU</span>}
+                      <span />
+                    </div>
+
+                    {sizeRows.map((row, rIdx) => (
+                      <div
+                        key={rIdx}
+                        className={`admin-size-row ${hasCustomSizeSku ? 'has-sku' : ''}`}
+                      >
+                        <input
+                          type="text"
+                          className="admin-input admin-size-input"
+                          inputMode={sizeMode === 'numeric' ? 'numeric' : 'text'}
+                          autoCapitalize="characters"
+                          autoComplete="off"
+                          maxLength={20}
+                          placeholder="Size"
+                          aria-label={`Size ${rIdx + 1}`}
+                          value={row.size}
+                          onChange={(e) =>
+                            updateSizeRow(
+                              rIdx,
+                              'size',
+                              sizeMode === 'custom' ? e.target.value : e.target.value.toUpperCase()
+                            )
+                          }
+                        />
+                        <input
+                          type="number"
+                          className="admin-input admin-size-stock-input"
+                          inputMode="numeric"
+                          min="0"
+                          placeholder="0"
+                          aria-label={`Stock for ${row.size || `size ${rIdx + 1}`}`}
+                          value={row.stock}
+                          onChange={(e) => updateSizeRow(rIdx, 'stock', e.target.value)}
+                        />
+                        {hasCustomSizeSku && (
+                          <input
+                            type="text"
+                            className="admin-input admin-size-sku-input"
+                            placeholder="Size SKU (opt)"
+                            aria-label={`SKU for ${row.size || `size ${rIdx + 1}`}`}
+                            value={row.sku || ''}
+                            onChange={(e) => updateSizeRow(rIdx, 'sku', e.target.value)}
+                          />
+                        )}
+                        <button
+                          type="button"
+                          className="admin-size-delete-btn"
+                          aria-label={`Remove size ${row.size || rIdx + 1}`}
+                          onClick={() => removeSizeRow(rIdx)}
+                        >
+                          <CloseIcon width={16} height={16} />
+                        </button>
+                      </div>
+                    ))}
+
+                    <button
+                      type="button"
+                      className="admin-add-size-btn"
+                      onClick={() => addSizeRow()}
+                    >
+                      <PlusIcon width={15} height={15} />
+                      <span>Add Another Size</span>
+                    </button>
+                  </div>
+
+                  {/* Optional Colors */}
+                  <div className="admin-card-subtle">
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <div style={{ minWidth: 0 }}>
+                        <strong style={{ fontSize: 12.5 }}>
+                          Colors (optional){newColors.length ? ` · ${newColors.length}` : ''}
+                        </strong>
+                      </div>
+                      <button
+                        type="button"
+                        className="admin-chip"
+                        onClick={() => setShowColorsBox((v) => !v)}
+                      >
+                        {showColorsBox ? 'Hide' : newColors.length ? 'Edit Colors' : '+ Add Colors'}
+                      </button>
+                    </div>
+
+                    {newColors.length > 0 && !showColorsBox && (
+                      <div className="admin-tag-chips">
+                        {newColors.map((clr) => {
+                          const dot = resolveColorHex(clr)
+                          return (
+                            <span key={clr} className="admin-value-chip">
+                              {dot && <span className="admin-swatch-dot" style={{ background: dot }} />}
+                              <span>{clr}</span>
+                              <button
+                                type="button"
+                                aria-label={`Remove ${clr}`}
+                                onClick={() => toggleNewColor(clr)}
+                              >
+                                <CloseIcon width={11} height={11} />
+                              </button>
+                            </span>
+                          )
+                        })}
+                      </div>
+                    )}
+
+                    {showColorsBox && (
+                      <>
+                        <div className="admin-inline-row">
+                          <input
+                            className="admin-input"
+                            placeholder="Add color (e.g. Ivory, Noir)"
+                            value={newColorDraft}
+                            onChange={(e) => {
+                              if (e.target.value.includes(',')) addNewColorFromDraft(e.target.value)
+                              else setNewColorDraft(e.target.value)
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                addNewColorFromDraft(newColorDraft)
+                              }
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="admin-btn admin-btn-secondary admin-btn-sm"
+                            disabled={!newColorDraft.trim()}
+                            onClick={() => addNewColorFromDraft(newColorDraft)}
+                          >
+                            Add
+                          </button>
+                        </div>
+                        <div className="admin-chip-row admin-chip-compact">
+                          {COLOR_QUICK_VALUES.map((clr) => {
+                            const active = newColors.some(
+                              (c) => c.toLowerCase() === clr.toLowerCase()
+                            )
+                            const dot = resolveColorHex(clr)
+                            return (
+                              <button
+                                key={clr}
+                                type="button"
+                                className={`admin-chip ${active ? 'active' : ''}`}
+                                onClick={() => toggleNewColor(clr)}
+                              >
+                                {dot && <span className="admin-swatch-dot" style={{ background: dot }} />}
+                                <span>{clr}</span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </>
+            ) : productMode === 'simple' && formOptions.length === 0 && variants.length === 0 ? (
+              <div className="admin-section-title" style={{ alignItems: 'center' }}>
+                <div>
+                  <h2>Sizes &amp; Colors</h2>
+                  <p>Add size or color options to generate multiple SKUs.</p>
+                </div>
+                <div className="admin-actions" style={{ gap: 6 }}>
+                  <button
+                    type="button"
+                    className="admin-chip"
+                    onClick={() => addOptionPreset('sizes-standard')}
+                  >
+                    + Sizes
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-chip"
+                    onClick={() => addOptionPreset('color')}
+                  >
+                    + Color
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="admin-section-title">
+                  <div>
+                    <h2>Variant Options</h2>
+                    <p>
+                      Define options like Size and Color with tap-friendly presets, then generate SKUs and stock.
+                    </p>
+                  </div>
+                </div>
+
+                {/* 1-Tap Presets */}
+                <div className="admin-chip-row admin-chip-compact">
+                  <span className="muted" style={{ fontSize: 11.5 }}>Quick add:</span>
+                  <button
+                    type="button"
+                    className="admin-chip"
+                    onClick={() => addOptionPreset('sizes-standard')}
+                  >
+                    + XS–XL
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-chip"
+                    onClick={() => addOptionPreset('sizes-plus')}
+                  >
+                    + S–XXL
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-chip"
+                    onClick={() => addOptionPreset('color')}
+                  >
+                    + Color
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-chip"
+                    onClick={() => addOptionPreset('custom')}
+                  >
+                    + Custom
+                  </button>
+                </div>
+
+                {formOptions.length === 0 ? (
+                  <div className="admin-card-subtle">
+                    <p className="muted" style={{ fontSize: 13 }}>
+                      No variant options yet. Tap <strong>+ XS–XL</strong> or{' '}
+                      <strong>+ Color</strong> above to add options.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="admin-cards-stack">
+                    {formOptions.map((opt, idx) => (
+                      <div key={idx} className="admin-option-card">
+                        <div className="admin-inline-row" style={{ alignItems: 'flex-end' }}>
+                          <div className="admin-field" style={{ flex: 1, minWidth: 0 }}>
+                            <label>Option Name</label>
+                            <input
+                              className="admin-input"
+                              placeholder="e.g. Size or Color"
+                              value={opt.name}
+                              onChange={(e) =>
+                                setForm((f) => ({
+                                  ...f,
+                                  options: f.options.map((x, i) =>
+                                    i === idx ? { ...x, name: e.target.value } : x
+                                  ),
+                                }))
+                              }
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            className="admin-icon-btn bordered danger"
+                            style={{ width: 40, height: 40 }}
+                            aria-label={`Remove ${opt.name || 'option'}`}
+                            title="Remove option"
+                            onClick={() =>
+                              setForm((f) => ({
+                                ...f,
+                                options: f.options.filter((_, i) => i !== idx),
+                              }))
+                            }
+                          >
+                            <TrashIcon width={15} height={15} />
+                          </button>
+                        </div>
+
+                        <OptionChipInput
+                          option={opt}
+                          onUpdateValues={(nextValues) =>
+                            setForm((f) => ({
+                              ...f,
+                              options: f.options.map((x, i) =>
+                                i === idx ? { ...x, values: nextValues } : x
+                              ),
+                            }))
+                          }
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Seamless One-Step Variant Auto-Creation when creating NEW product */}
+                {!isEdit && cleanOptions.length > 0 && (
+                  <div className="admin-card-subtle">
+                    <SwitchToggle
+                      id="auto-gen-variants"
+                      checked={autoGenerateOnCreate}
+                      onChange={setAutoGenerateOnCreate}
+                      label={`Auto-create ${combinationCount} variant(s)`}
+                      hint="Generates all combinations when you tap Create."
+                    />
+
+                    {autoGenerateOnCreate && (
+                      <div className="admin-stock-grid">
+                        <div className="admin-field admin-col-span-mobile-2">
+                          <label>SKU Prefix</label>
+                          <input
+                            className="admin-input"
+                            placeholder={buildSkuPrefix(form.name, form.sku)}
+                            value={createVariantDefaults.skuPrefix}
+                            onChange={(e) =>
+                              setCreateVariantDefaults((d) => ({ ...d, skuPrefix: e.target.value }))
+                            }
+                          />
+                        </div>
+                        <div className="admin-field">
+                          <label>Price ({form.currency})</label>
+                          <input
+                            className="admin-input"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            placeholder={form.basePrice || 'Base price'}
+                            value={createVariantDefaults.price}
+                            onChange={(e) =>
+                              setCreateVariantDefaults((d) => ({ ...d, price: e.target.value }))
+                            }
+                          />
+                        </div>
+                        <div className="admin-field">
+                          <label>Start Stock</label>
+                          <input
+                            className="admin-input"
+                            type="number"
+                            min="0"
+                            value={createVariantDefaults.stock}
+                            onChange={(e) =>
+                              setCreateVariantDefaults((d) => ({ ...d, stock: e.target.value }))
+                            }
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+
+          {/* 4. Details (Name, Summary & Description — auto-filled by AI or edited below) */}
           <section id="sec-details" className="admin-card admin-section-anchor">
             <div className="admin-section-title">
               <div>
@@ -1024,508 +2341,6 @@ export default function ProductForm() {
               />
             </div>
           </section>
-
-          {/* 2. Photos */}
-          <section id="sec-photos" className="admin-card admin-section-anchor">
-            <div className="admin-section-title">
-              <div>
-                <h2>Product Photos ({form.images.length})</h2>
-                <p>First or primary photo appears on store cards. Tap arrows to reorder.</p>
-              </div>
-            </div>
-
-            {/* Multi-file upload zone */}
-            <label className="admin-upload-drop">
-              <UploadIcon width={24} height={24} />
-              <div>
-                <strong style={{ fontSize: 14 }}>
-                  {uploadingImages ? 'Uploading photos...' : 'Tap to upload photos from device'}
-                </strong>
-                <div className="muted" style={{ fontSize: 12 }}>
-                  Select up to 8 images at once (JPG, PNG, WebP)
-                </div>
-              </div>
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                hidden
-                disabled={uploadingImages}
-                onChange={(e) => {
-                  const files = e.target.files
-                  handleMultiFileUpload(files)
-                  e.target.value = ''
-                }}
-              />
-            </label>
-
-            {/* Paste image URL */}
-            <div className="admin-toolbar">
-              <input
-                className="admin-input"
-                style={{ flex: '1 1 220px' }}
-                placeholder="Or paste image URL (https://... or /images/classic-white-suit.jpg)"
-                value={urlInput}
-                onChange={(e) => setUrlInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    handleAddImageUrl()
-                  }
-                }}
-              />
-              <button
-                type="button"
-                className="admin-btn admin-btn-secondary"
-                disabled={!urlInput.trim()}
-                onClick={handleAddImageUrl}
-              >
-                <PlusIcon width={15} height={15} />
-                <span>Add URL</span>
-              </button>
-            </div>
-
-            {/* Visual Photo Grid */}
-            {form.images.length > 0 && (
-              <div className="admin-media-grid">
-                {form.images.map((img, idx) => (
-                  <div
-                    key={`${img.url}-${idx}`}
-                    className={`admin-media-card ${img.isPrimary ? 'is-primary' : ''}`}
-                  >
-                    <div className="admin-media-thumb-wrap">
-                      <MediaThumbnail url={img.url} alt={img.alt || form.name} />
-                      {img.isPrimary && <span className="admin-media-primary-pill">Primary</span>}
-                    </div>
-
-                    <div className="admin-media-card-body">
-                      <input
-                        className="admin-input"
-                        placeholder="Alt text"
-                        value={img.alt || ''}
-                        onChange={(e) =>
-                          setForm((f) => ({
-                            ...f,
-                            images: f.images.map((x, i) =>
-                              i === idx ? { ...x, alt: e.target.value } : x
-                            ),
-                          }))
-                        }
-                      />
-
-                      <div className="admin-media-card-foot">
-                        {!img.isPrimary ? (
-                          <button
-                            type="button"
-                            className="admin-btn admin-btn-secondary admin-btn-xs"
-                            onClick={() => setPrimaryImage(idx)}
-                          >
-                            Set Primary
-                          </button>
-                        ) : (
-                          <span className="admin-hint-ok" style={{ fontSize: 11 }}>Cover photo</span>
-                        )}
-
-                        <div style={{ display: 'flex', gap: 2 }}>
-                          <button
-                            type="button"
-                            className="admin-icon-btn"
-                            style={{ width: 28, height: 28 }}
-                            disabled={idx === 0}
-                            title="Move earlier"
-                            aria-label="Move photo earlier"
-                            onClick={() => moveImage(idx, -1)}
-                          >
-                            <ChevronLeftIcon width={14} height={14} />
-                          </button>
-                          <button
-                            type="button"
-                            className="admin-icon-btn"
-                            style={{ width: 28, height: 28 }}
-                            disabled={idx === form.images.length - 1}
-                            title="Move later"
-                            aria-label="Move photo later"
-                            onClick={() => moveImage(idx, 1)}
-                          >
-                            <ChevronRightIcon width={14} height={14} />
-                          </button>
-                          <button
-                            type="button"
-                            className="admin-icon-btn danger"
-                            style={{ width: 28, height: 28 }}
-                            title="Remove photo"
-                            aria-label="Remove photo"
-                            onClick={() => removeImage(idx)}
-                          >
-                            <TrashIcon width={14} height={14} />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* 3. Pricing & Stock Mode */}
-          <section id="sec-pricing" className="admin-card admin-section-anchor">
-            <div className="admin-section-title">
-              <div>
-                <h2>Pricing &amp; Inventory Type</h2>
-                <p>Set base pricing, optional sale discounts, and choose Simple vs. Variant stock.</p>
-              </div>
-            </div>
-
-            <div className="admin-grid-3">
-              <div className="admin-field">
-                <label htmlFor="prod-base-price">Base Price *</label>
-                <div className="admin-input-group">
-                  <span className="admin-input-prefix">{currencySymbol.trim()}</span>
-                  <input
-                    id="prod-base-price"
-                    className="admin-input with-prefix"
-                    type="number"
-                    inputMode="decimal"
-                    min="0"
-                    step="0.01"
-                    required
-                    placeholder="2999"
-                    value={form.basePrice}
-                    onChange={(e) => setForm((f) => ({ ...f, basePrice: e.target.value }))}
-                  />
-                </div>
-              </div>
-
-              <div className="admin-field">
-                <label htmlFor="prod-sale-price">Sale Price (optional)</label>
-                <div className="admin-input-group">
-                  <span className="admin-input-prefix">{currencySymbol.trim()}</span>
-                  <input
-                    id="prod-sale-price"
-                    className={`admin-input with-prefix ${saleInvalid ? 'has-error' : ''}`}
-                    type="number"
-                    inputMode="decimal"
-                    min="0"
-                    step="0.01"
-                    placeholder="Leave blank if no sale"
-                    value={form.salePrice}
-                    onChange={(e) => setForm((f) => ({ ...f, salePrice: e.target.value }))}
-                  />
-                </div>
-              </div>
-
-              <div className="admin-field">
-                <label htmlFor="prod-currency">Currency</label>
-                <select
-                  id="prod-currency"
-                  className="admin-select"
-                  value={form.currency}
-                  onChange={(e) => setForm((f) => ({ ...f, currency: e.target.value }))}
-                >
-                  <option value="INR">INR (₹)</option>
-                  <option value="USD">USD ($)</option>
-                  <option value="EUR">EUR (€)</option>
-                  <option value="GBP">GBP (£)</option>
-                </select>
-              </div>
-            </div>
-
-            {saleInvalid ? (
-              <span className="admin-hint-err">
-                Sale price cannot be higher than base price ({formatMoney(numBase, form.currency)}).
-              </span>
-            ) : discountPct > 0 ? (
-              <span className="admin-hint-ok">
-                {discountPct}% OFF · Shoppers pay {formatMoney(numSale, form.currency)} (save{' '}
-                {formatMoney(numBase - numSale, form.currency)})
-              </span>
-            ) : null}
-
-            {/* Simple vs Variants Switch */}
-            <div className="admin-field">
-              <span className="admin-field-label">Product Inventory Mode</span>
-              <div className="admin-segmented">
-                <button
-                  type="button"
-                  className={`admin-segmented-btn ${productMode === 'simple' ? 'active' : ''}`}
-                  onClick={() => setProductMode('simple')}
-                >
-                  <PackageIcon width={15} height={15} />
-                  <span>Simple (Single Stock)</span>
-                </button>
-                <button
-                  type="button"
-                  className={`admin-segmented-btn ${productMode === 'variants' ? 'active' : ''}`}
-                  onClick={() => setProductMode('variants')}
-                >
-                  <LayersIcon width={15} height={15} />
-                  <span>Sizes / Colors (Variants)</span>
-                </button>
-              </div>
-            </div>
-
-            {productMode === 'simple' ? (
-              <>
-                {variants.length > 0 && (
-                  <AlertBanner
-                    type="warn"
-                    message={`This product currently has ${variants.length} active variant(s). Stock is controlled by those variants until you delete them below.`}
-                  />
-                )}
-                <div className="admin-grid-3">
-                  <div className="admin-field">
-                    <label htmlFor="prod-sku">SKU (optional)</label>
-                    <input
-                      id="prod-sku"
-                      className="admin-input"
-                      placeholder="e.g. DRS-SUIT-01"
-                      value={form.sku}
-                      onChange={(e) => setForm((f) => ({ ...f, sku: e.target.value }))}
-                    />
-                  </div>
-
-                  <div className="admin-field">
-                    <label htmlFor="prod-stock">Stock Quantity</label>
-                    <div className="admin-stepper">
-                      <button
-                        type="button"
-                        disabled={Number(form.stock) <= 0}
-                        onClick={() =>
-                          setForm((f) => ({
-                            ...f,
-                            stock: Math.max(0, Number(f.stock || 0) - 1),
-                          }))
-                        }
-                        aria-label="Decrease stock"
-                      >
-                        −
-                      </button>
-                      <input
-                        id="prod-stock"
-                        type="number"
-                        min="0"
-                        value={form.stock}
-                        onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setForm((f) => ({
-                            ...f,
-                            stock: Math.max(0, Number(f.stock || 0)) + 1,
-                          }))
-                        }
-                        aria-label="Increase stock"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="admin-field">
-                    <label htmlFor="prod-low-stock">Low Stock Alert At</label>
-                    <input
-                      id="prod-low-stock"
-                      className="admin-input"
-                      type="number"
-                      min="0"
-                      value={form.lowStockThreshold}
-                      onChange={(e) =>
-                        setForm((f) => ({ ...f, lowStockThreshold: e.target.value }))
-                      }
-                    />
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div className="admin-grid-2">
-                <div className="admin-field">
-                  <label htmlFor="prod-sku-var">Base SKU Prefix (optional)</label>
-                  <input
-                    id="prod-sku-var"
-                    className="admin-input"
-                    placeholder="e.g. DRS-SUIT"
-                    value={form.sku}
-                    onChange={(e) => setForm((f) => ({ ...f, sku: e.target.value }))}
-                  />
-                </div>
-                <div className="admin-field">
-                  <label htmlFor="prod-low-stock-var">Low Stock Alert Threshold</label>
-                  <input
-                    id="prod-low-stock-var"
-                    className="admin-input"
-                    type="number"
-                    min="0"
-                    value={form.lowStockThreshold}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, lowStockThreshold: e.target.value }))
-                    }
-                  />
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* 4. Variant Options Builder */}
-          <section id="sec-variants" className="admin-card admin-section-anchor">
-            <div className="admin-section-title">
-              <div>
-                <h2>Variant Options &amp; Combinations</h2>
-                <p>
-                  Define options like Size and Color with tap-friendly presets, then generate SKUs and stock.
-                </p>
-              </div>
-            </div>
-
-            {/* 1-Tap Presets */}
-            <div className="admin-chip-row">
-              <span className="muted" style={{ fontSize: 12 }}>Quick add:</span>
-              <button
-                type="button"
-                className="admin-chip"
-                onClick={() => addOptionPreset('sizes-standard')}
-              >
-                + Sizes (XS–XL)
-              </button>
-              <button
-                type="button"
-                className="admin-chip"
-                onClick={() => addOptionPreset('sizes-plus')}
-              >
-                + Sizes (S–XXL)
-              </button>
-              <button
-                type="button"
-                className="admin-chip"
-                onClick={() => addOptionPreset('color')}
-              >
-                + Color
-              </button>
-              <button
-                type="button"
-                className="admin-chip"
-                onClick={() => addOptionPreset('custom')}
-              >
-                + Custom Option
-              </button>
-            </div>
-
-            {form.options.length === 0 ? (
-              <div className="admin-card-subtle">
-                <p className="muted" style={{ fontSize: 13.5 }}>
-                  No variant options yet. Tap <strong>+ Sizes (XS–XL)</strong> or{' '}
-                  <strong>+ Color</strong> above to turn this into a multi-size or multi-color piece.
-                </p>
-              </div>
-            ) : (
-              <div className="admin-cards-stack">
-                {form.options.map((opt, idx) => (
-                  <div key={idx} className="admin-option-card">
-                    <div className="admin-toolbar" style={{ justifyContent: 'space-between' }}>
-                      <div className="admin-field" style={{ flex: '1 1 180px' }}>
-                        <label>Option Name</label>
-                        <input
-                          className="admin-input"
-                          placeholder="e.g. Size or Color"
-                          value={opt.name}
-                          onChange={(e) =>
-                            setForm((f) => ({
-                              ...f,
-                              options: f.options.map((x, i) =>
-                                i === idx ? { ...x, name: e.target.value } : x
-                              ),
-                            }))
-                          }
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        className="admin-btn admin-btn-danger admin-btn-sm"
-                        style={{ alignSelf: 'flex-end' }}
-                        onClick={() =>
-                          setForm((f) => ({
-                            ...f,
-                            options: f.options.filter((_, i) => i !== idx),
-                          }))
-                        }
-                      >
-                        <TrashIcon width={14} height={14} />
-                        <span>Remove</span>
-                      </button>
-                    </div>
-
-                    <OptionChipInput
-                      option={opt}
-                      onUpdateValues={(nextValues) =>
-                        setForm((f) => ({
-                          ...f,
-                          options: f.options.map((x, i) =>
-                            i === idx ? { ...x, values: nextValues } : x
-                          ),
-                        }))
-                      }
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Seamless One-Step Variant Auto-Creation when creating NEW product */}
-            {!isEdit && cleanOptions.length > 0 && (
-              <div className="admin-card-subtle">
-                <SwitchToggle
-                  id="auto-gen-variants"
-                  checked={autoGenerateOnCreate}
-                  onChange={setAutoGenerateOnCreate}
-                  label={`Auto-generate all ${combinationCount} variant(s) on create`}
-                  hint="Creates every combination immediately when you tap Create Product."
-                />
-
-                {autoGenerateOnCreate && (
-                  <div className="admin-grid-3">
-                    <div className="admin-field">
-                      <label>SKU Prefix</label>
-                      <input
-                        className="admin-input"
-                        placeholder={buildSkuPrefix(form.name, form.sku)}
-                        value={createVariantDefaults.skuPrefix}
-                        onChange={(e) =>
-                          setCreateVariantDefaults((d) => ({ ...d, skuPrefix: e.target.value }))
-                        }
-                      />
-                    </div>
-                    <div className="admin-field">
-                      <label>Variant Price ({form.currency})</label>
-                      <input
-                        className="admin-input"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        placeholder={form.basePrice || 'Same as Base Price'}
-                        value={createVariantDefaults.price}
-                        onChange={(e) =>
-                          setCreateVariantDefaults((d) => ({ ...d, price: e.target.value }))
-                        }
-                      />
-                    </div>
-                    <div className="admin-field">
-                      <label>Starting Stock Each</label>
-                      <input
-                        className="admin-input"
-                        type="number"
-                        min="0"
-                        value={createVariantDefaults.stock}
-                        onChange={(e) =>
-                          setCreateVariantDefaults((d) => ({ ...d, stock: e.target.value }))
-                        }
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
         </div>
 
         {/* SIDEBAR COLUMN (Organization, Visibility, Preview) */}
@@ -1537,85 +2352,94 @@ export default function ProductForm() {
               </div>
             </div>
 
-            <div className="admin-field">
-              <label htmlFor="prod-status">Publish Status</label>
-              <select
-                id="prod-status"
-                className="admin-select"
-                value={form.status}
-                onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}
-              >
-                <option value="active">Active (Visible on store)</option>
-                <option value="draft">Draft (Hidden while preparing)</option>
-                <option value="archived">Archived</option>
-              </select>
+            <div className="admin-compact-2">
+              <div className="admin-field">
+                <label htmlFor="prod-status">Status</label>
+                <select
+                  id="prod-status"
+                  className="admin-select"
+                  value={form.status}
+                  onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}
+                >
+                  <option value="active">Active (Live)</option>
+                  <option value="draft">Draft (Hidden)</option>
+                  <option value="archived">Archived</option>
+                </select>
+              </div>
+
+              <div className="admin-field">
+                <label htmlFor="prod-gender">Collection</label>
+                <select
+                  id="prod-gender"
+                  className="admin-select"
+                  value={form.gender}
+                  onChange={(e) => setForm((f) => ({ ...f, gender: e.target.value }))}
+                >
+                  <option value="women">Women</option>
+                  <option value="men">Men</option>
+                  <option value="unisex">Both (Men &amp; Women)</option>
+                </select>
+              </div>
             </div>
 
-            <div className="admin-field">
-              <label htmlFor="prod-gender">Collection</label>
-              <select
-                id="prod-gender"
-                className="admin-select"
-                value={form.gender}
-                onChange={(e) => setForm((f) => ({ ...f, gender: e.target.value }))}
-              >
-                <option value="women">Women</option>
-                <option value="men">Men</option>
-                <option value="unisex">Both (Men &amp; Women)</option>
-              </select>
-            </div>
-
-            <div className="admin-field">
-              <label htmlFor="prod-cat">Primary Category *</label>
-              <select
-                id="prod-cat"
-                className="admin-select"
-                required
-                value={form.category}
-                onChange={(e) => {
-                  const nextCat = e.target.value
-                  setForm((f) => ({
-                    ...f,
-                    category: nextCat,
-                    subCategory: f.subCategory === nextCat ? '' : f.subCategory,
-                  }))
-                }}
-              >
-                <option value="">Select category...</option>
-                {categories.map((c) => (
-                  <option key={c._id} value={c._id}>
-                    {c.ancestors?.length ? `${c.ancestors.map((a) => a.name).join(' / ')} / ` : ''}
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="admin-field">
-              <label htmlFor="prod-subcat">Subcategory (optional)</label>
-              <select
-                id="prod-subcat"
-                className="admin-select"
-                value={form.subCategory}
-                onChange={(e) => setForm((f) => ({ ...f, subCategory: e.target.value }))}
-              >
-                <option value="">None</option>
-                {orderedSubCategories.directChildren.length > 0 && (
-                  <optgroup label="Matching Subcategories">
-                    {orderedSubCategories.directChildren.map((c) => (
-                      <option key={c._id} value={c._id}>{c.name}</option>
-                    ))}
-                  </optgroup>
-                )}
-                <optgroup label={orderedSubCategories.directChildren.length > 0 ? 'Other Categories' : 'All Categories'}>
-                  {orderedSubCategories.others.map((c) => (
+            <div className="admin-compact-2">
+              <div className="admin-field">
+                <label htmlFor="prod-cat">Category *</label>
+                <select
+                  id="prod-cat"
+                  className="admin-select"
+                  required
+                  value={form.category}
+                  onChange={(e) => {
+                    const nextCat = e.target.value
+                    setForm((f) => ({
+                      ...f,
+                      category: nextCat,
+                      subCategory: f.subCategory === nextCat ? '' : f.subCategory,
+                    }))
+                    checkAutoDetectSizeMode(nextCat, form.subCategory === nextCat ? '' : form.subCategory)
+                  }}
+                >
+                  <option value="">Select category...</option>
+                  {categories.map((c) => (
                     <option key={c._id} value={c._id}>
                       {c.ancestors?.length ? `${c.ancestors.map((a) => a.name).join(' / ')} / ` : ''}
                       {c.name}
                     </option>
                   ))}
-                </optgroup>
-              </select>
+                </select>
+              </div>
+
+              <div className="admin-field">
+                <label htmlFor="prod-subcat">Subcategory</label>
+                <select
+                  id="prod-subcat"
+                  className="admin-select"
+                  value={form.subCategory}
+                  onChange={(e) => {
+                    const nextSub = e.target.value
+                    setForm((f) => ({ ...f, subCategory: nextSub }))
+                    checkAutoDetectSizeMode(form.category, nextSub)
+                  }}
+                >
+                  <option value="">None</option>
+                  {orderedSubCategories.directChildren.length > 0 && (
+                    <optgroup label="Matching Subcategories">
+                      {orderedSubCategories.directChildren.map((c) => (
+                        <option key={c._id} value={c._id}>{c.name}</option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label={orderedSubCategories.directChildren.length > 0 ? 'Other Categories' : 'All Categories'}>
+                    {orderedSubCategories.others.map((c) => (
+                      <option key={c._id} value={c._id}>
+                        {c.ancestors?.length ? `${c.ancestors.map((a) => a.name).join(' / ')} / ` : ''}
+                        {c.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </div>
             </div>
 
             {brands.length > 0 && (
@@ -1638,9 +2462,9 @@ export default function ProductForm() {
             {/* Tags Builder */}
             <div className="admin-field">
               <label>Tags</label>
-              {form.tags.length > 0 && (
+              {formTags.length > 0 && (
                 <div className="admin-tag-chips">
-                  {form.tags.map((t) => (
+                  {formTags.map((t) => (
                     <span key={t} className="admin-value-chip">
                       <span>{t}</span>
                       <button
@@ -1656,10 +2480,9 @@ export default function ProductForm() {
                   ))}
                 </div>
               )}
-              <div className="admin-toolbar" style={{ gap: 6 }}>
+              <div className="admin-inline-row">
                 <input
                   className="admin-input"
-                  style={{ flex: '1 1 130px' }}
                   placeholder="Add tag + Enter"
                   value={tagDraft}
                   onChange={(e) => {
@@ -1675,49 +2498,48 @@ export default function ProductForm() {
                 />
                 <button
                   type="button"
-                  className="admin-btn admin-btn-secondary"
+                  className="admin-btn admin-btn-secondary admin-btn-sm"
                   disabled={!tagDraft.trim()}
                   onClick={() => addTag(tagDraft)}
                 >
                   Add
                 </button>
               </div>
-              <div className="admin-chip-row">
+              <div className="admin-chip-row admin-chip-compact">
                 {TAG_QUICK_VALUES.map((t) => (
                   <button
                     key={t}
                     type="button"
-                    className={`admin-chip ${form.tags.includes(t) ? 'active' : ''}`}
+                    className={`admin-chip ${formTags.includes(t) ? 'active' : ''}`}
                     onClick={() => toggleQuickTag(t)}
                   >
                     {t === 'new in' ? '★ New In' : t}
                   </button>
                 ))}
               </div>
-              <span className="admin-field-hint">
-                Adding &ldquo;new in&rdquo; displays the New In badge on storefront cards.
-              </span>
             </div>
 
-            <SwitchToggle
-              id="prod-featured"
-              checked={form.isFeatured}
-              onChange={(val) => setForm((f) => ({ ...f, isFeatured: val }))}
-              label="Featured Product"
-              hint="Highlight on the home page showcase"
-            />
+            <div className="admin-switch-compact-group">
+              <SwitchToggle
+                id="prod-featured"
+                checked={form.isFeatured}
+                onChange={(val) => setForm((f) => ({ ...f, isFeatured: val }))}
+                label="Featured Product"
+                hint="Highlight on the home page showcase"
+              />
 
-            <SwitchToggle
-              id="prod-active"
-              checked={form.isActive}
-              onChange={(val) => setForm((f) => ({ ...f, isActive: val }))}
-              label="Active in Catalog"
-              hint="Uncheck to temporarily hide without archiving"
-            />
+              <SwitchToggle
+                id="prod-active"
+                checked={form.isActive}
+                onChange={(val) => setForm((f) => ({ ...f, isActive: val }))}
+                label="Active in Catalog"
+                hint="Uncheck to temporarily hide without archiving"
+              />
+            </div>
           </section>
 
           {/* Live Storefront Card Preview */}
-          <section className="admin-card">
+          <section className="admin-card admin-preview-section">
             <div className="admin-section-title">
               <div>
                 <h3>Storefront Preview</h3>
@@ -1731,14 +2553,14 @@ export default function ProductForm() {
                 {discountPct > 0 ? (
                   <span
                     className="admin-badge danger"
-                    style={{ position: 'absolute', top: 8, left: 8 }}
+                    style={{ position: 'absolute', top: 6, left: 6 }}
                   >
                     -{discountPct}%
                   </span>
-                ) : form.tags.includes('new in') ? (
+                ) : formTags.includes('new in') ? (
                   <span
                     className="admin-badge featured"
-                    style={{ position: 'absolute', top: 8, left: 8 }}
+                    style={{ position: 'absolute', top: 6, left: 6 }}
                   >
                     New In
                   </span>
@@ -1746,7 +2568,7 @@ export default function ProductForm() {
               </div>
               <div className="admin-preview-body">
                 <strong style={{ fontSize: 14 }}>
-                  {form.name.trim() || 'Untitled Piece'}
+                  {String(form?.name || '').trim() || 'Untitled Piece'}
                 </strong>
                 <div className="admin-prod-price-row" style={{ paddingTop: 0 }}>
                   <span className="admin-prod-price" style={{ fontSize: 14 }}>
@@ -1761,15 +2583,15 @@ export default function ProductForm() {
               </div>
             </div>
 
-            <button className="admin-btn admin-btn-full" type="submit" disabled={saving || saleInvalid}>
+            <button className="admin-btn admin-btn-full admin-preview-submit" type="submit" disabled={saving || uploadingImages || analyzingAi || saleInvalid}>
               <CheckIcon width={16} height={16} />
               <span>
                 {saving
                   ? 'Saving...'
                   : isEdit
                     ? 'Save Product Changes'
-                    : productMode === 'variants' && autoGenerateOnCreate && cleanOptions.length > 0
-                      ? `Create Product & ${combinationCount} Variants`
+                    : productMode === 'variants' && newVariantPlan.count > 0
+                      ? `Create Product & ${newVariantPlan.count} Size${newVariantPlan.count > 1 ? 's' : ''}`
                       : 'Create Product'}
               </span>
             </button>
@@ -1777,20 +2599,18 @@ export default function ProductForm() {
         </div>
       </form>
 
-      {/* Sticky Bottom Save Bar (Mobile & quick desktop save) */}
+      {/* Sticky Bottom Save Bar (Mobile & Tablet) */}
       <div className="admin-sticky-savebar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <strong style={{ fontSize: 13.5 }}>
-            {isEdit ? 'Editing product' : 'New product'}
-          </strong>
+        <div className="admin-sticky-savebar-info">
+          <strong>{isEdit ? 'Editing' : 'New product'}</strong>
           {optionsChanged && (
-            <span className="admin-badge warn">Unsaved option changes</span>
+            <span className="admin-badge warn">Unsaved options</span>
           )}
           {saleInvalid && (
-            <span className="admin-badge danger">Fix sale price</span>
+            <span className="admin-badge danger">Fix price</span>
           )}
         </div>
-        <div className="admin-actions">
+        <div className="admin-actions" style={{ flexWrap: 'nowrap', flex: 'none' }}>
           <Link to="/admin/products" className="admin-btn admin-btn-secondary admin-btn-sm">
             Cancel
           </Link>
@@ -1798,13 +2618,20 @@ export default function ProductForm() {
             type="submit"
             form="product-main-form"
             className="admin-btn admin-btn-sm"
-            disabled={saving || saleInvalid}
+            disabled={saving || uploadingImages || analyzingAi || saleInvalid}
           >
-            {saving
-              ? 'Saving...'
-              : isEdit
-                ? 'Save Changes'
-                : 'Create Product'}
+            <CheckIcon width={14} height={14} />
+            <span>
+              {saving
+                ? 'Saving...'
+                : uploadingImages
+                  ? 'Uploading...'
+                  : isEdit
+                    ? 'Save'
+                    : productMode === 'variants' && newVariantPlan.count > 0
+                      ? `Create (${newVariantPlan.count})`
+                      : 'Create'}
+            </span>
           </button>
         </div>
       </div>

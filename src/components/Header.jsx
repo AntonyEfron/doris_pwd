@@ -308,7 +308,7 @@ export default function Header() {
         </div>
 
         <div className="menu-drawer-foot">
-          <strong>Atelier Doris · Sabi Christy</strong>
+          <strong>Doris · Sabi Christy</strong>
           <span>Near JLN Metro Station, Pillar 559A, Kaloor, Kochi</span>
           <Link to="/admin" className="link" onClick={() => setMenuOpen(false)}>
             {isAdmin ? 'Admin Panel' : 'Atelier Admin Login'}
